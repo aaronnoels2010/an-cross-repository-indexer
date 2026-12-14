@@ -1,0 +1,139 @@
+# DepIndex
+
+Dependency index for an Azure DevOps organisation. It scans all Git repos, finds the dependencies in
+COBOL, DB2, CICS and JCL batch sources, links them into one graph and answers:
+
+- **Who uses this?** (`usages`)
+- **What does this use?** (`deps`)
+- **What must change, rebuild or retest if this changes?** (`impact`)
+- **What can the index not see?** (`gaps`)
+
+Version 0 has the COBOL/JCL module, a local-folder source, an Azure DevOps source, a SQLite store and a CLI.
+The design, the decisions (D1–D20) and the open questions are in [docs/design.md](docs/design.md).
+
+## Quick start
+
+Requires the .NET 10 SDK.
+
+```bash
+dotnet test                                   # 76 tests
+dotnet run --project src/DepIndex.Cli -- scan --local samples/repos --config samples/depindex.json
+dotnet run --project src/DepIndex.Cli -- impact copybook ADDRREC
+dotnet run --project src/DepIndex.Cli -- impact dataset PAY.PAYMENT.REPORT --format csv --out impact.csv
+dotnet run --project src/DepIndex.Cli -- gaps
+```
+
+## Scan Azure DevOps
+
+The connector reads through the REST API. It does not clone. Access must be read-only (`Code (Read)`).
+
+```bash
+export ADO_TOKEN=$(az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv)
+# or, for a first test only: export ADO_PAT=<read-only PAT>
+
+depindex scan --ado <organization> [--project <project>] --config depindex.json --verbose
+```
+
+- The first scan reads every COBOL/JCL file. Later scans skip repos whose head commit did not change and
+  read only files whose Git blob id changed.
+- Throttled requests (`429`, `503`) wait for `Retry-After` and try again.
+- A failed repo is recorded (`depindex repos`, `depindex gaps`) and tried again on the next scan.
+- Repos that disappear from the organisation are deleted from the index.
+- Only the default branch is scanned.
+- An Entra ID token lasts about one hour. For a long first scan, use a read-only PAT, or plug a refreshing
+  provider into `AdoCredential.FromTokenProvider` (for example `Azure.Identity`). An expired credential gives
+  HTTP 203; the connector reports it as an authentication failure and the repo is tried again on the next scan.
+- After a change to the parser settings in `depindex.json`, run `scan --force`. The parser version contains a hash
+  of its settings, so unchanged files are parsed again with the new settings.
+
+To start small, scan one project first, or clone some repos into a folder and use `--local`.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `scan --local <folder>` / `scan --ado <org>` | Scan phase + link phase. `--force` rescans all repos. |
+| `link` | Rebuild the graph from stored parse results (for example after a change to `sharedRepos`). |
+| `search <text> [--kind k]` | Find nodes by name. |
+| `usages <kind> <name>` | Direct users. |
+| `deps <kind> <name>` | Direct dependencies. |
+| `impact <kind> <name> [--format md\|csv\|json] [--out file]` | Impact report with file, line, commit and confidence. |
+| `gaps` | Unresolved names, ambiguous and stale edges, failed repos and files. |
+| `repos` | Scan state per repo. |
+| `kinds` | Node kinds and their impact rules. |
+
+Kinds: `program`, `copybook`, `jcl_job`, `jcl_proc`, `jcl_include`, `db2_table`, `dataset`, `utility`.
+
+## What the COBOL/JCL module finds
+
+| Source | Statement | Edge |
+| --- | --- | --- |
+| COBOL | `COPY x [OF lib] [REPLACING …]`, `EXEC SQL INCLUDE x`, `-INC x`, `++INCLUDE x` | program/copybook `includes` copybook |
+| COBOL | `CALL 'X'` (static), `CALL WS-X` (resolved through `VALUE`, `88` and `MOVE`) | program `calls` program |
+| COBOL | `EXEC CICS LINK/XCTL PROGRAM(…)` | program `calls` program |
+| COBOL | `EXEC SQL` `FROM`/`JOIN` vs `INSERT`/`UPDATE`/`DELETE`/`MERGE` | program `reads`/`writes` db2_table |
+| JCL | `EXEC PGM=x` | job/proc `runs` program or utility |
+| JCL | `EXEC proc`, `EXEC PROC=proc` | job/proc `executes` jcl_proc |
+| JCL | `DD DSN=… DISP=…` (`SHR` = read, else write) | job/proc `reads`/`writes` dataset |
+| JCL | `SYSTSIN` with `RUN PROGRAM(x)` (DB2 batch via `IKJEFT01`) | job `runs` program |
+| JCL | `INCLUDE MEMBER=x` | job/proc `includes` jcl_include |
+
+Also handled: fixed and free format, comment lines, columns 73–80, continuation lines, `*>` comments,
+in-stream procs (`PROC`…`PEND`), `SET` and PROC default symbolics, GDG generations and PDS members,
+temporary datasets, and files without an extension in folders such as `COPYLIB/` or `PROCLIB/`.
+
+Every edge has **evidence** (repo, path, line, commit) and a **confidence**:
+`exact` < `inferred` (one match in another repo) < `dynamic` (data-flow) < `ambiguous` (several matches) < `unresolved`,
+plus a `stale` flag when a file stopped parsing and the old result is kept.
+
+## Configuration (`depindex.json`)
+
+See [samples/depindex.json](samples/depindex.json). Main settings:
+
+- `sharedRepos`: repos with shared copybooks/programs, in order of preference.
+- `cobol.programExtensions`, `cobol.copybookExtensions`, `cobol.programFolders`, `cobol.copybookFolders`, `cobol.ignoredNames`.
+- `jcl.jobExtensions`, `jcl.procExtensions`, `jcl.jobFolders`, `jcl.procFolders`, `jcl.utilityPrograms`.
+- `maxParallelRepos` and `maxParallelFilesPerRepo` (requests in flight = both multiplied; lower them when Azure DevOps throttles), `maxFileBytes`, `database`, `azureDevOps.organization`, `azureDevOps.project`.
+
+## Architecture
+
+```
+ISourceConnector ──▶ Indexer (scan: per repo, by blob SHA) ──▶ IIndexStore (files + parse results)
+                          │ uses IDependencyParser from IIndexModule
+                          ▼
+                     Linker (link: names → nodes + edges) ──▶ IIndexStore (graph)
+                                                                  │
+                                       IndexQueries (search, usages, deps, impact, gaps)
+                                                                  │
+                                         CLI now · Web API / UI and MCP for Copilot next
+```
+
+| Project | Content |
+| --- | --- |
+| `src/DepIndex.Core` | Model, plug-in contracts, Indexer, Linker, ImpactAnalyzer, IndexQueries, reports. No package dependencies. |
+| `src/DepIndex.Cobol` | `CobolModule`: COBOL and JCL parsers, kinds, impact rules. |
+| `src/DepIndex.Sources` | `LocalFolderSource`, `AzureDevOpsGitSource`, `AdoRetryHandler`, `AdoCredential`. |
+| `src/DepIndex.Storage.Sqlite` | `SqliteIndexStore`. |
+| `src/DepIndex.Cli` | `depindex` command line and `depindex.json` loading. |
+| `tests/DepIndex.Tests` | Unit and end-to-end tests. |
+| `samples/` | Three small sample repos and a config. |
+
+## How to extend
+
+| You want to… | Do this |
+| --- | --- |
+| Support C#/NuGet, PL/I, Assembler… | Add a project with an `IIndexModule` (parsers, `NodeKindInfo`, `ImpactRule`s). Register it in `AppConfig.CreateCatalog()`. Core does not change. |
+| Find a new COBOL or JCL statement | Add a test in `tests/DepIndex.Tests/Cobol`, then a method in `CobolParser` or `JclParser`. Increase the parser `Version`, so cached results are parsed again. |
+| Read the mainframe (Endevor, ChangeMan, PDS export) | Implement `ISourceConnector`. A folder export already works with `scan --local`. |
+| Use PostgreSQL | Implement `IIndexStore` (copy the SQLite SQL; it is plain SQL). |
+| Add the web UI or the MCP server for GitHub Copilot | Build an ASP.NET Core host over `IndexQueries`. Map MCP tools to `SearchAsync`, `UsagesAsync`, `ImpactAsync`, `GapsAsync` and return at most 50 rows plus a link (decision D13). |
+| Change what an impact includes | Change the `ImpactRules` of the module (design section 7). |
+
+## Known limits of version 0
+
+- Only the default branch. No pull-request or release-branch view.
+- JCL symbolics passed from `EXEC proc,NAME=value` to a cataloged proc are not substituted. The PROC default is used and the edge is
+  `inferred`; a symbol without a default appears as `&NAME` in `gaps`.
+- Job-to-job order from the scheduler (Control-M, TWS, CA-7) is not read. Jobs are linked through the datasets they share.
+- Nested programs in one source file are reported under the first `PROGRAM-ID`.
+- No C#/NuGet module, Artifacts feed reader, web UI or MCP server yet (see design section 9).

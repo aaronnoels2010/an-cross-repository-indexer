@@ -1,0 +1,32 @@
+using DepIndex.Core.Model;
+using DepIndex.Core.Parsing;
+
+namespace DepIndex.Core.Modules;
+
+/// <summary>Metadata of a node kind.</summary>
+/// <param name="IsGlobal">True when the name is unique in the organisation (a DB2 table, a dataset, a NuGet package).
+/// A global node has no definition in a repo; references create it. False when a repo defines the symbol.</param>
+public sealed record NodeKindInfo(NodeKind Kind, bool IsGlobal, string Description);
+
+/// <summary>How a change to a node of <see cref="Target"/> kind spreads through the graph.</summary>
+/// <param name="Follow">Incoming edge kinds to follow. An empty list follows all edge kinds.</param>
+/// <param name="WalkThrough">Node kinds where the walk continues. At other kinds the walk stops.</param>
+public sealed record ImpactRule(NodeKind Target, IReadOnlyCollection<EdgeKind> Follow, IReadOnlyCollection<NodeKind> WalkThrough)
+{
+    public bool Follows(EdgeKind edge) => Follow.Count == 0 || Follow.Contains(edge);
+}
+
+/// <summary>
+/// A language or technology plug-in: its parsers, its node kinds and its impact rules.
+/// Add a module to support a new language without a change in Core.
+/// </summary>
+public interface IIndexModule
+{
+    string Name { get; }
+
+    IReadOnlyList<IDependencyParser> Parsers { get; }
+
+    IReadOnlyList<NodeKindInfo> NodeKinds { get; }
+
+    IReadOnlyList<ImpactRule> ImpactRules { get; }
+}

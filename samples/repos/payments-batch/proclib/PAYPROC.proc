@@ -1,0 +1,8 @@
+//PAYPROC  PROC HLQ=PAY
+//*--------------------------------------------------------------
+//* Report step, shared by the payment jobs
+//*--------------------------------------------------------------
+//REPORT   EXEC PGM=PAYB020
+//INPUT    DD DSN=&HLQ..PAYMENT.EXTRACT,DISP=SHR
+//REPORT   DD DSN=&HLQ..PAYMENT.REPORT(+1),
+//            DISP=(NEW,CATLG,DELETE),UNIT=SYSDA

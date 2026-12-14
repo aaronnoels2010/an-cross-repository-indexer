@@ -1,0 +1,12 @@
+{
+  "sharedRepos": ["customer-core"],
+  "maxParallelRepos": 4,
+  "cobol": {
+    "programExtensions": [".cbl", ".cob", ".cobol"],
+    "copybookExtensions": [".cpy", ".copy", ".cbk"]
+  },
+  "jcl": {
+    "jobExtensions": [".jcl", ".jcls", ".job"],
+    "procExtensions": [".proc", ".prc"]
+  }
+}

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DepIndex.Cli/DepIndex.Cli.csproj" />
+    <Project Path="src/DepIndex.Cobol/DepIndex.Cobol.csproj" />
+    <Project Path="src/DepIndex.Core/DepIndex.Core.csproj" />
+    <Project Path="src/DepIndex.Sources/DepIndex.Sources.csproj" />
+    <Project Path="src/DepIndex.Storage.Sqlite/DepIndex.Storage.Sqlite.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DepIndex.Tests/DepIndex.Tests.csproj" />
+  </Folder>
+</Solution>
