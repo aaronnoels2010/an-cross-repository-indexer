@@ -1,0 +1,65 @@
+# Architecture map
+
+```
+src/
+  DepIndex.Core/                      no package dependencies
+    Model/Kinds.cs                    NodeKind, EdgeKind, Confidence, ToLabel()
+    Model/Graph.cs                    Node, Edge, Evidence, NodeIds (id format)
+    Parsing/ParseModel.cs             SourceFile, SymbolDefinition, SymbolReference, ParseResult, IDependencyParser
+    Modules/IIndexModule.cs           IIndexModule, NodeKindInfo (global or repo-scoped), ImpactRule
+    Modules/ModuleCatalog.cs          all modules combined; ParserFor(path), IsGlobal(kind), RuleFor(kind)
+    Sources/ISourceConnector.cs       RepoRef, FileEntry, RepoSnapshot, ISourceConnector
+    Sources/GitBlob.cs                Git blob SHA-1 (same as Azure DevOps objectId)
+    Storage/IIndexStore.cs            RepoState, RepoStatus, FileRecord, FileStatus, IIndexStore
+    Graph/IGraphReader.cs             read API every store implements
+    Graph/InMemoryGraph.cs            IGraphReader in memory (tests)
+    Graph/ImpactAnalyzer.cs           breadth-first walk with the rule of the changed node's kind
+    Linking/Linker.cs                 parse results → nodes + edges; RebuildAsync(store, …)
+    Indexer.cs                        scan phase + link; IndexerOptions, ScanSummary
+    Queries/IndexQueries.cs           the one query API (CLI now, web/MCP later)
+    Reporting/ImpactReportWriter.cs   Markdown, CSV, JSON
+    Text/TextDecoder.cs, Hashing.cs   UTF-8 → EBCDIC (IBM-037) → Windows-1252; SHA-256 helper
+  DepIndex.Cobol/
+    CobolModule.cs                    parsers + kinds + impact rules (design section 7)
+    MainframeKinds.cs                 program, copybook, jcl_job, jcl_proc, jcl_include, db2_table, dataset, utility
+    CobolParser.cs                    COPY, CALL, EXEC SQL, EXEC CICS
+    Lexing/                           CobolNormalizer (columns, comments, continuation), Tokenizer,
+                                      VariableValues (dynamic CALL), SqlTables (reads/writes)
+    JclParser.cs                      JOB, EXEC, DD, PROC/PEND, SET, INCLUDE, SYSTSIN
+    Jcl/                              JclStatementReader (fields, continuation, in-stream data), JclOperands
+    CobolOptions.cs, JclOptions.cs    extensions, folders, ignored names, utilities (config)
+  DepIndex.Sources/
+    AzureDevOpsGitSource.cs           list repos → refs (head) → items (tree) → blobs (content)
+    AdoRetryHandler.cs                429/5xx/connection retry with Retry-After
+    AdoCredential.cs                  PAT, bearer token, token provider
+    LocalFolderSource.cs              each sub folder is a repo
+  DepIndex.Storage.Sqlite/
+    SqliteIndexStore.cs               tables repos, files (parse JSON), nodes, edges
+  DepIndex.Cli/
+    CliApp.cs                         commands; exit 0 ok, 1 nothing found/failed, 2 usage error
+    AppConfig.cs                      depindex.json; CreateCatalog() registers modules
+tests/DepIndex.Tests/
+  Cobol/                              parser and classification tests
+  Core/                               Linker, ImpactAnalyzer, Indexer (with FakeSource + real SQLite)
+  Sources/                            local folder, Azure DevOps (StubHandler)
+  Cli/                                end to end on samples/
+```
+
+## Where new code goes
+
+| Change | Place |
+| --- | --- |
+| New COBOL or JCL statement | Test in `tests/.../Cobol/`, code in `CobolParser.cs` / `JclParser.cs` or `Lexing/`, `Jcl/`. Increase `Version`. |
+| New language (C#/NuGet, PL/I) | New project `src/DepIndex.<Name>` with an `IIndexModule`; register in `AppConfig.CreateCatalog()`. See `docs/learnings/adding-a-module.md`. |
+| New impact behaviour | `ImpactRules` of the module. Not in `ImpactAnalyzer`. |
+| New source (mainframe, Artifacts feed) | `ISourceConnector` in `DepIndex.Sources` (or a new project); wire it in `CliApp.CreateSource`. |
+| New store (PostgreSQL) | New project implementing `IIndexStore`; reuse the SQL of `SqliteIndexStore`. |
+| New query or front end (web API, MCP) | Add the query to `IndexQueries`; the front end only calls `IndexQueries`. |
+| New setting | Options class of the module, or `AppConfig`; document it in `README.md`. |
+
+## Data flow
+
+```
+ISourceConnector → Indexer (per repo, by blob SHA) → IDependencyParser → IIndexStore.files
+                 → Linker.RebuildAsync → IIndexStore.nodes/edges → IndexQueries → CLI / web / MCP
+```

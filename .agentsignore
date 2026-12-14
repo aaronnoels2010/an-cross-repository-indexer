@@ -1,0 +1,13 @@
+bin/**
+obj/**
+TestResults/**
+.git/**
+.vs/**
+.idea/**
+.remember/**
+*.db
+*.db-shm
+*.db-wal
+*.log
+.env
+.env.*
