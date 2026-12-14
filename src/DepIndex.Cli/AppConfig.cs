@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DepIndex.Cobol;
 using DepIndex.Core.Modules;
+using DepIndex.DotNet;
 
 namespace DepIndex.Cli;
 
@@ -46,5 +47,5 @@ public sealed class AppConfig
     }
 
     /// <summary>The one place that decides which language modules are active. Add new modules here.</summary>
-    public ModuleCatalog CreateCatalog() => new([new CobolModule(Cobol, Jcl)]);
+    public ModuleCatalog CreateCatalog() => new([new CobolModule(Cobol, Jcl), new DotNetModule()]);
 }

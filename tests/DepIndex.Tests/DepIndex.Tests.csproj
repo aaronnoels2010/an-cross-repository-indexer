@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\DepIndex.Sources\DepIndex.Sources.csproj" />
     <ProjectReference Include="..\..\src\DepIndex.Storage.Sqlite\DepIndex.Storage.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\DepIndex.Cli\DepIndex.Cli.csproj" />
+    <ProjectReference Include="..\..\src\DepIndex.DotNet\DepIndex.DotNet.csproj" />
   </ItemGroup>
 
 </Project>

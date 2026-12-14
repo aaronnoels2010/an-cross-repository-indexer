@@ -17,6 +17,9 @@ R scan --local samples/repos --config samples/depindex.json
 R impact copybook ADDRREC
 R impact db2_table CUST.CUSTOMER --format csv
 R impact dataset PAY.PAYMENT.REPORT --format json --out /tmp/impact.json
+R impact package Newtonsoft.Json
+R versions package Newtonsoft.Json
+R deps dotnet_project src/Orders.Api
 R usages copybook CUSTREC
 R deps jcl_job PAYNIGHT
 R search PAY --kind program

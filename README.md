@@ -1,25 +1,28 @@
 # DepIndex
 
 Dependency index for an Azure DevOps organisation. It scans all Git repos, finds the dependencies in
-COBOL, DB2, CICS and JCL batch sources, links them into one graph and answers:
+COBOL, DB2, CICS and JCL batch sources and in .NET projects (NuGet packages), links them into one graph and answers:
 
 - **Who uses this?** (`usages`)
 - **What does this use?** (`deps`)
 - **What must change, rebuild or retest if this changes?** (`impact`)
+- **Which versions are in use?** (`versions`)
 - **What can the index not see?** (`gaps`)
 
-Version 0 has the COBOL/JCL module, a local-folder source, an Azure DevOps source, a SQLite store and a CLI.
-The design, the decisions (D1–D20) and the open questions are in [docs/design.md](docs/design.md).
+It has a COBOL/JCL module, a .NET/NuGet module, a local-folder source, an Azure DevOps source, a SQLite store and a CLI.
+The design, the decisions (D1–D32) and the open questions are in [docs/design.md](docs/design.md).
 
 ## Quick start
 
 Requires the .NET 10 SDK.
 
 ```bash
-dotnet test                                   # 76 tests
+dotnet test                                   # 118 tests
 dotnet run --project src/DepIndex.Cli -- scan --local samples/repos --config samples/depindex.json
 dotnet run --project src/DepIndex.Cli -- impact copybook ADDRREC
 dotnet run --project src/DepIndex.Cli -- impact dataset PAY.PAYMENT.REPORT --format csv --out impact.csv
+dotnet run --project src/DepIndex.Cli -- impact package Newtonsoft.Json
+dotnet run --project src/DepIndex.Cli -- versions package Newtonsoft.Json
 dotnet run --project src/DepIndex.Cli -- gaps
 ```
 
@@ -34,7 +37,7 @@ export ADO_TOKEN=$(az account get-access-token --resource 499b84ac-1321-427f-aa1
 depindex scan --ado <organization> [--project <project>] --config depindex.json --verbose
 ```
 
-- The first scan reads every COBOL/JCL file. Later scans skip repos whose head commit did not change and
+- The first scan reads every file that a module can parse. Later scans skip repos whose head commit did not change and
   read only files whose Git blob id changed.
 - Throttled requests (`429`, `503`) wait for `Retry-After` and try again.
 - A failed repo is recorded (`depindex repos`, `depindex gaps`) and tried again on the next scan.
@@ -58,11 +61,13 @@ To start small, scan one project first, or clone some repos into a folder and us
 | `usages <kind> <name>` | Direct users. |
 | `deps <kind> <name>` | Direct dependencies. |
 | `impact <kind> <name> [--format md\|csv\|json] [--out file]` | Impact report with file, line, commit and confidence. |
+| `versions <kind> <name>` | Versions in use, newest first, with the users of each version (NuGet packages). |
 | `gaps` | Unresolved names, ambiguous and stale edges, failed repos and files. |
 | `repos` | Scan state per repo. |
 | `kinds` | Node kinds and their impact rules. |
 
-Kinds: `program`, `copybook`, `jcl_job`, `jcl_proc`, `jcl_include`, `db2_table`, `dataset`, `utility`.
+Kinds: `program`, `copybook`, `jcl_job`, `jcl_proc`, `jcl_include`, `db2_table`, `dataset`, `utility`,
+`dotnet_project`, `msbuild_props`, `package`. Names ignore case: `newtonsoft.json` and `Newtonsoft.Json` are the same.
 
 ## What the COBOL/JCL module finds
 
@@ -81,6 +86,24 @@ Kinds: `program`, `copybook`, `jcl_job`, `jcl_proc`, `jcl_include`, `db2_table`,
 Also handled: fixed and free format, comment lines, columns 73–80, continuation lines, `*>` comments,
 in-stream procs (`PROC`…`PEND`), `SET` and PROC default symbolics, GDG generations and PDS members,
 temporary datasets, and files without an extension in folders such as `COPYLIB/` or `PROCLIB/`.
+
+## What the .NET/NuGet module finds
+
+| File | Item | Edge |
+| --- | --- | --- |
+| `*.csproj`, `*.vbproj`, `*.fsproj` | the project itself, named by its folder (for example `src/Orders.Api`) | defines `dotnet_project` |
+| project file | `PackageReference` (`Version` attribute or element, `$(Property)` of the same file, `VersionOverride`) | dotnet_project `references` package |
+| project file | `PackageReference` without a version (Central Package Management) | `references` with `central=true` |
+| project file | `ProjectReference` | dotnet_project `project_ref` dotnet_project |
+| project file | `PackageId`, or `GeneratePackageOnBuild` / `IsPackable` = `true` | package `published_by` dotnet_project |
+| `Directory.Packages.props` | `PackageVersion` / `GlobalPackageReference` | msbuild_props `pins` / `references` package |
+| `Directory.Build.props/.targets` | `PackageReference` | msbuild_props `references` package |
+| `packages.config` | `package` (old .NET Framework projects) | dotnet_project `references` package |
+| `packages.lock.json` | direct and transitive packages with the resolved version | `references` with `resolved`, `transitive=true` |
+
+Package ids are stored in lower case. A package change reaches its users, the central files that pin it, projects
+that reference those users, and through internal packages (`published_by`) the users of those packages.
+The files are read as text: MSBuild and `dotnet restore` never run, and a file with a DTD is refused.
 
 Every edge has **evidence** (repo, path, line, commit) and a **confidence**:
 `exact` < `inferred` (one match in another repo) < `dynamic` (data-flow) < `ambiguous` (several matches) < `unresolved`,
@@ -112,28 +135,42 @@ ISourceConnector ──▶ Indexer (scan: per repo, by blob SHA) ──▶ IInde
 | --- | --- |
 | `src/DepIndex.Core` | Model, plug-in contracts, Indexer, Linker, ImpactAnalyzer, IndexQueries, reports. No package dependencies. |
 | `src/DepIndex.Cobol` | `CobolModule`: COBOL and JCL parsers, kinds, impact rules. |
+| `src/DepIndex.DotNet` | `DotNetModule`: MSBuild and NuGet lock file parsers, kinds, impact rules. |
 | `src/DepIndex.Sources` | `LocalFolderSource`, `AzureDevOpsGitSource`, `AdoRetryHandler`, `AdoCredential`. |
 | `src/DepIndex.Storage.Sqlite` | `SqliteIndexStore`. |
 | `src/DepIndex.Cli` | `depindex` command line and `depindex.json` loading. |
 | `tests/DepIndex.Tests` | Unit and end-to-end tests. |
-| `samples/` | Three small sample repos and a config. |
+| `samples/` | Six small sample repos (three COBOL/JCL, three .NET) and a config. |
 
 ## How to extend
 
 | You want to… | Do this |
 | --- | --- |
-| Support C#/NuGet, PL/I, Assembler… | Add a project with an `IIndexModule` (parsers, `NodeKindInfo`, `ImpactRule`s). Register it in `AppConfig.CreateCatalog()`. Core does not change. |
+| Support PL/I, Assembler, npm… | Add a project with an `IIndexModule` (parsers, `NodeKindInfo`, `ImpactRule`s), like `DotNetModule`. Register it in `AppConfig.CreateCatalog()`. Core does not change. |
 | Find a new COBOL or JCL statement | Add a test in `tests/DepIndex.Tests/Cobol`, then a method in `CobolParser` or `JclParser`. Increase the parser `Version`, so cached results are parsed again. |
 | Read the mainframe (Endevor, ChangeMan, PDS export) | Implement `ISourceConnector`. A folder export already works with `scan --local`. |
 | Use PostgreSQL | Implement `IIndexStore` (copy the SQLite SQL; it is plain SQL). |
-| Add the web UI or the MCP server for GitHub Copilot | Build an ASP.NET Core host over `IndexQueries`. Map MCP tools to `SearchAsync`, `UsagesAsync`, `ImpactAsync`, `GapsAsync` and return at most 50 rows plus a link (decision D13). |
+| Add the web UI or the MCP server for GitHub Copilot | Build an ASP.NET Core host over `IndexQueries`. Map MCP tools to `SearchAsync`, `EdgesAsync`, `ImpactAsync`, `VersionsAsync`, `GapsAsync` and return at most 50 rows plus a link (decision D13). |
 | Change what an impact includes | Change the `ImpactRules` of the module (design section 7). |
 
-## Known limits of version 0
+## Known limits
 
 - Only the default branch. No pull-request or release-branch view.
 - JCL symbolics passed from `EXEC proc,NAME=value` to a cataloged proc are not substituted. The PROC default is used and the edge is
   `inferred`; a symbol without a default appears as `&NAME` in `gaps`.
 - Job-to-job order from the scheduler (Control-M, TWS, CA-7) is not read. Jobs are linked through the datasets they share.
 - Nested programs in one source file are reported under the first `PROGRAM-ID`.
-- No C#/NuGet module, Artifacts feed reader, web UI or MCP server yet (see design section 9).
+- .NET: a `$(Property)` version is expanded only from the same file. A version from `Directory.Build.props` or an
+  imported file shows as written, for example `$(NewtonsoftVersion)`.
+- .NET: a central version is on the `pins` edge of `Directory.Packages.props`; the project edge has `central=true` and
+  no version, so `versions` lists it as `unspecified` unless a `packages.lock.json` gives the resolved version.
+- .NET: `GlobalPackageReference` and `PackageReference` in `Directory.Build.props` apply to all projects below that folder.
+  The index links the package to the props file, not to each project.
+- .NET: transitive packages are visible only when the repo commits `packages.lock.json` (open question Q2).
+- .NET: a project is named by its folder. Two project files in one folder share one node; a project in the repo root
+  is named `.`. A `ProjectReference` resolves only inside its own repo (D31).
+- .NET: a package id or `PackageId` with an unknown `$(…)` property is not guessed: the reference is `unresolved`
+  (see `gaps`) and no published package is recorded.
+- .NET: item `Condition` attributes are ignored, so every item counts; a property with a `Condition` is not used. Old `<Reference HintPath=…>` items are ignored;
+  `packages.config` gives those packages. Version ranges are shown as written; there is no range filter yet.
+- No Artifacts feed reader, web UI or MCP server yet (see design section 9).

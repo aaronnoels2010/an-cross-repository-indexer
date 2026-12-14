@@ -24,6 +24,12 @@ public void Call_with_a_literal_is_a_static_call()
 - JCL lines start with `//`. Use `JclParser` the same way.
 - Assert line numbers and attributes (`step`, `dd`, `via`, `verb`) when the behaviour is about them.
 
+## .NET parser tests
+
+`MsBuildParserTests` and `LockFileParserTests` follow the same pattern: inline XML or JSON (C# raw string
+literals), the `Single` helper, and assertions on `Attributes` (`version`, `central`, `resolved`, `transitive`).
+`DotNetImpactTests` builds a small landscape of several repos with the real parsers and checks the impact walk.
+
 ## Core tests: a tiny test module, no real language
 
 `tests/.../Core/TestGraph.cs` defines kinds, impact rules and helpers (`File`, `Defines`, `Ref`).

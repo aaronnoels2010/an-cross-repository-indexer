@@ -49,8 +49,8 @@ public sealed class CliEndToEndTests : IAsyncLifetime
     [Fact]
     public void Scan_parses_all_sample_files()
     {
-        Assert.Contains("3 scanned", _scanOutput);
-        Assert.Contains("10 parsed", _scanOutput);
+        Assert.Contains("6 scanned", _scanOutput);
+        Assert.Contains("17 parsed", _scanOutput);
     }
 
     [Fact]
@@ -144,5 +144,33 @@ public sealed class CliEndToEndTests : IAsyncLifetime
         (code, output) = await Run("impact", "banana", "X");
         Assert.Equal(2, code);
         Assert.Contains("Unknown kind 'banana'", output);
+    }
+
+    [Fact]
+    public async Task Package_impact_reaches_direct_transitive_and_legacy_users_and_consumers_of_the_internal_package()
+    {
+        var (code, csv) = await Run("impact", "package", "Newtonsoft.Json", "--format", "csv");
+
+        Assert.Equal(0, code);
+        var rows = CsvRows(csv).ToDictionary(r => r[3]);
+        Assert.Equal(["Directory.Packages.props", "contoso.common", "src/Contoso.Common", "src/Orders.Api", "src/Orders.Host", "src/Portal"],
+            rows.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["1", "dotnet_project", "src/Portal", "legacy-portal", "references", "src/Portal/packages.config", "3"], rows["src/Portal"][1..8]);
+        Assert.Equal("orders-service", rows["Directory.Packages.props"][4]);
+        Assert.Equal("published_by", rows["contoso.common"][5]);
+    }
+
+    [Fact]
+    public async Task Versions_show_each_version_in_use_with_its_users_newest_first()
+    {
+        var (code, output) = await Run("versions", "package", "newtonsoft.json");
+
+        Assert.Equal(0, code);
+        Assert.Contains("13.0.3", output);
+        Assert.Contains("contoso-common/src/Contoso.Common/Contoso.Common.csproj", output);
+        Assert.Contains("orders-service/src/Orders.Api/packages.lock.json", output);
+        Assert.Contains("transitive", output);
+        Assert.True(output.IndexOf("13.0.3", StringComparison.Ordinal) < output.IndexOf("9.0.1", StringComparison.Ordinal), output);
+        Assert.Contains("legacy-portal/src/Portal/packages.config", output);
     }
 }

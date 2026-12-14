@@ -2,21 +2,22 @@
 
 | File | When to load | ~Tokens |
 | --- | --- | --- |
-| `AGENTS.md` | Always (entry point) | 1,200 |
-| `.agents/COMMON_MISTAKES.md` | Always, at session start | 850 |
+| `AGENTS.md` | Always (entry point) | 1,300 |
+| `.agents/COMMON_MISTAKES.md` | Always, at session start | 1,000 |
 | `.agents/QUICK_START.md` | Always, at session start | 400 |
-| `.agents/ARCHITECTURE_MAP.md` | Always, at session start | 1,100 |
-| `docs/design.md` | Before any change to behaviour, scope or architecture | 2,900 |
-| `README.md` | User-facing commands, config keys, known limits | 2,100 |
-| `docs/learnings/testing-patterns.md` | Writing or fixing tests | 550 |
-| `docs/learnings/adding-a-module.md` | Adding C#/NuGet, PL/I or another language | 600 |
+| `.agents/ARCHITECTURE_MAP.md` | Always, at session start | 1,300 |
+| `docs/design.md` | Before any change to behaviour, scope or architecture | 4,200 |
+| `README.md` | User-facing commands, config keys, known limits | 2,900 |
+| `docs/learnings/testing-patterns.md` | Writing or fixing tests | 600 |
+| `docs/learnings/adding-a-module.md` | Adding PL/I, npm or another language; changing the .NET module | 600 |
 | `.agents/DOCUMENTATION_MAINTENANCE.md` | After a task, before the commit | 200 |
 
 ## Decision tree
 
 - **Fix or extend a COBOL/JCL parser** → `testing-patterns.md`, then `src/DepIndex.Cobol`.
+- **Fix or extend the .NET/NuGet parsers** → `testing-patterns.md`, then `src/DepIndex.DotNet` and `docs/design.md` sections 6b, 7b.
 - **Add a language or technology** → `adding-a-module.md`, then `docs/design.md` (decisions D17, D11).
 - **Change what an impact report includes** → `docs/design.md` section 7, then `CobolModule.ImpactRules`.
-- **Azure DevOps scan problem (403, 203, 429, slow)** → `COMMON_MISTAKES.md` items 12–15, then `src/DepIndex.Sources`.
+- **Azure DevOps scan problem (403, 203, 429, slow)** → `COMMON_MISTAKES.md` items 15–18, then `src/DepIndex.Sources`.
 - **New store, web API or MCP server** → `ARCHITECTURE_MAP.md` "Where new code goes", then `docs/design.md` section 9.
 - **Answer an open question (Q1–Q6)** → `docs/design.md` section 10, then record the decision.

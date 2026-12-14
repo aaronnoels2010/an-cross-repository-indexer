@@ -63,6 +63,16 @@ Status: design accepted 2026-12-14. Version 0 builds the COBOL and JCL (batch) p
 | D20 | File identity uses the Git blob SHA-1 (also for local folders). | Content hash of our own. | Same id as Azure DevOps `objectId`, so incremental scans work for both sources. |
 | D21 | A name built from a JCL PROC default is `inferred`, not `exact`. | Exact. | A calling `EXEC proc,NAME=value` can override the default. |
 | D22 | A parser version includes a hash of its settings; the parse key includes the full path. | File name only. | A settings change or a folder-based kind must never reuse a wrong cached result. Run `scan --force` after a settings change. |
+| D23 | The .NET module reads `*.csproj`, `*.vbproj`, `*.fsproj`, `Directory.Packages.props`, `Directory.Build.props/.targets`, `packages.config` and `packages.lock.json` as text. XML DTDs are prohibited. | Run MSBuild or `dotnet restore`. | D11 (no repo code runs) and XXE safety. |
+| D24 | A .NET project node (`dotnet_project`) is named by its **folder**, for example `src/Orders.Api`. | Name by file name or full file path. | A parser sees one file. The `.csproj`, `packages.config` and `packages.lock.json` of one folder must join on the same node. |
+| D25 | Package ids are stored in lower case. | Keep the spelling of each file. | NuGet ids ignore case; mixed spellings must not split one package into several nodes. |
+| D26 | Versions are attributes on `references` edges (`version`, `resolved`, `framework`, `transitive`), not nodes. A `versions` command groups them. | `package_version` nodes. | Simpler graph; the landscape question is a grouping. Version-range filters are a next step. |
+| D27 | `Directory.Packages.props` is its own node (`msbuild_props`) with `pins` edges. A `.csproj` with a central version gets `central=true`; `$(Property)` versions are resolved inside the same file only. | Resolve versions across files. | Parsers see one file. The impact report lists the props file with its version, which answers "what to change". |
+| D28 | An internal package links to its project with `package --published_by--> dotnet_project`, only when the project sets `PackageId`, `GeneratePackageOnBuild=true` or `IsPackable=true`. | Every class library publishes a package. | The impact walks from a package through its users to the packages they publish and their users. Explicit settings avoid false packages. Azure Artifacts feeds (D2) can confirm later. |
+| D29 | The `versions` query is generic: the version of an edge is its `resolved` attribute, else its `version` attribute. One row per user and version, newest first. | A NuGet-specific query. | Core stays language-free (D17); any module that sets these attributes gets the query. |
+| D30 | The CLI keeps names as typed; the store matches names without case. | Upper-case every name. | Package ids and project folders are not upper case; mainframe names still match. |
+| D31 | A node kind can be **repo-local** (`NodeKindInfo.RepoLocal`). A reference to it resolves only in its own repo; otherwise it is `unresolved`. `dotnet_project` is repo-local. The linker matches names without case. | D19 order for all kinds. | A ProjectReference never points to another repo. Generic folder names (`src/Core`, `.`) would give false inferred edges across 2,000 repos. |
+| D32 | Packaging refinements to D28: `IsPackable=false` wins over `PackageId` and `GeneratePackageOnBuild`; a property with a `Condition` is ignored; `$(MSBuildProjectName)` is known; a package id with any other unknown `$(…)` gives a parse warning and no `published_by` edge; a package reference with an unknown `$(…)` id is `unresolved`. | Keep the text as a package id. | A package is a global node: a false id such as `$(companyprefix).a` would merge unrelated repos. |
 
 ## 5. Architecture
 
@@ -91,9 +101,10 @@ Azure DevOps Git / local folder  ──ISourceConnector──▶  Indexer (scan 
 | --- | --- |
 | `DepIndex.Core` | Domain model, plug-in interfaces, Indexer, Linker, ImpactAnalyzer, IndexQueries, text decoding. No external dependencies. |
 | `DepIndex.Cobol` | `CobolModule`: COBOL normalizer and tokenizer, COBOL parser, JCL parser, COBOL/JCL node kinds and impact rules. |
+| `DepIndex.DotNet` | `DotNetModule`: MSBuild parser (project, props, packages.config), NuGet lock file parser, .NET node kinds and impact rules. |
 | `DepIndex.Sources` | `LocalFolderSource`, `AzureDevOpsGitSource`, rate-limit handler. |
 | `DepIndex.Storage.Sqlite` | `SqliteIndexStore`. |
-| `DepIndex.Cli` | Command line: `scan`, `link`, `search`, `usages`, `deps`, `impact`, `gaps`, `repos`, `kinds`. |
+| `DepIndex.Cli` | Command line: `scan`, `link`, `search`, `usages`, `deps`, `versions`, `impact`, `gaps`, `repos`, `kinds`. |
 
 ## 6. Graph model (COBOL and JCL module)
 
@@ -131,6 +142,28 @@ Every edge has evidence (repo, path, line, commit) and a confidence:
 | `dataset` | `reads`, `writes`, `executes` | `jcl_proc` |
 | other kinds | all | — |
 
+## 6b. Graph model (.NET module)
+
+| Node kind | Scope | Defined by |
+| --- | --- | --- |
+| `dotnet_project` | repo | a `*.csproj`, `*.vbproj` or `*.fsproj`; the name is its folder (D24) |
+| `msbuild_props` | repo | `Directory.Packages.props`, `Directory.Build.props/.targets`; the name is its path |
+| `package` | global | referenced only; lower-case id (D25) |
+
+| Edge kind | From → To | Attributes |
+| --- | --- | --- |
+| `references` | dotnet_project/msbuild_props → package | `version`, `central`, `versionOverride`, `framework`, `resolved`, `requested`, `transitive` |
+| `pins` | msbuild_props → package | `version` |
+| `project_ref` | dotnet_project → dotnet_project | — (repo-local, D31: a path outside the repo, an absolute path or a `$(…)` path is `unresolved`) |
+| `published_by` | package → dotnet_project | — (D28) |
+
+## 7b. Impact rules (.NET module)
+
+| Changed node | Follow incoming edges | Walk through |
+| --- | --- | --- |
+| `package` | `references`, `pins`, `project_ref`, `published_by` | `dotnet_project`, `package` (users → their projects → their packages → users) |
+| `dotnet_project` | `references`, `project_ref`, `published_by` | `dotnet_project`, `package` |
+
 ## 8. Build plan for version 0
 
 Behaviours, each built test first:
@@ -149,9 +182,20 @@ Behaviours, each built test first:
 8. Sources: local folder (Git blob SHA), Azure DevOps REST client with a fake HTTP handler, `429` + `Retry-After`.
 9. CLI end to end on `samples/`.
 
+## 8b. Build plan for the .NET module (built)
+
+1. MSBuild project files: `PackageReference` (attribute and child `Version`), `$(Property)` from the same file,
+   central versions and `VersionOverride`, `ProjectReference` paths, old-style namespaces.
+2. Packaging: `PackageId`, `GeneratePackageOnBuild`, `IsPackable` → `published_by`.
+3. `Directory.Packages.props` (`PackageVersion` → `pins`, `GlobalPackageReference` → `references`).
+4. `packages.config` and `packages.lock.json` (direct and transitive, resolved versions).
+5. Safety: a DTD in a project file fails the parse.
+6. Impact rules for `package` and `dotnet_project`; `versions` query; sample repos and end-to-end tests.
+
 ## 9. Next steps (after version 0)
 
-- C#/NuGet module (`DepIndex.DotNet`) and Azure Artifacts feed reader.
+- Azure Artifacts feed reader (published versions of internal packages, D2).
+- .NET: version-range filters (`NuGet.Versioning`), properties from `Directory.Build.props`, central version per project.
 - PostgreSQL adapter for `IIndexStore`.
 - ASP.NET Core API, web UI and MCP endpoint over `IndexQueries`.
 - Owner data (Q4), contract mapping (Q1).
@@ -159,7 +203,7 @@ Behaviours, each built test first:
 ## 10. Open questions
 
 - **Q1:** How does the tool link a COBOL contract to C#? (naming convention, generated code marker, mapping file, fuzzy match)
-- **Q2:** Do the C# repos commit `packages.lock.json`?
+- **Q2:** Do the C# repos commit `packages.lock.json`? (The .NET module uses lock files when they exist; without them only direct packages are visible.)
 - **Q3:** Confirm .NET as the build stack (D8).
 - **Q4:** Does a catalog or CMDB hold the owner of each repo?
 - **Q5:** Is the COBOL master in Git or on the mainframe (Endevor, ChangeMan, PDS)?

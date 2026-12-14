@@ -37,7 +37,7 @@ public static class Linker
     {
         var fileList = files.ToList();
         var nodes = new Dictionary<string, Node>();
-        var definitions = new Dictionary<SymbolKey, List<Node>>();
+        var definitions = new Dictionary<SymbolKey, List<Node>>(IgnoreCase.Instance);
 
         foreach (var file in fileList)
         {
@@ -106,6 +106,11 @@ public static class Linker
             return sameRepo.Select(n => (n, Confidence.Exact));
         }
 
+        if (catalog.IsRepoLocal(target.Kind))
+        {
+            return [(UnresolvedNode(target), Confidence.Unresolved)];
+        }
+
         foreach (var shared in options.SharedRepos)
         {
             var match = candidates.FirstOrDefault(n => n.Repo == shared);
@@ -121,6 +126,16 @@ public static class Linker
             1 => [(candidates[0], Confidence.Inferred)],
             _ => candidates.Select(n => (n, Confidence.Ambiguous)),
         };
+    }
+
+    /// <summary>Names match without case, as queries do (D30): "Lib" and "lib" are one folder on Windows.</summary>
+    private sealed class IgnoreCase : IEqualityComparer<SymbolKey>
+    {
+        public static readonly IgnoreCase Instance = new();
+
+        public bool Equals(SymbolKey x, SymbolKey y) => x.Kind == y.Kind && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode(SymbolKey key) => HashCode.Combine(key.Kind, StringComparer.OrdinalIgnoreCase.GetHashCode(key.Name));
     }
 
     private static Node UnresolvedNode(SymbolKey target) =>

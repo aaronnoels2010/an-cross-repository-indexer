@@ -5,6 +5,7 @@
     <ProjectReference Include="..\DepIndex.Cobol\DepIndex.Cobol.csproj" />
     <ProjectReference Include="..\DepIndex.Sources\DepIndex.Sources.csproj" />
     <ProjectReference Include="..\DepIndex.Storage.Sqlite\DepIndex.Storage.Sqlite.csproj" />
+    <ProjectReference Include="..\DepIndex.DotNet\DepIndex.DotNet.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -14,7 +14,7 @@ namespace DepIndex.Cli;
 public static class CliApp
 {
     private const string Usage = """
-        depindex - dependency index for COBOL, JCL (and later C#) in Azure DevOps
+        depindex - dependency index for COBOL, JCL and .NET/NuGet in Azure DevOps
 
         Scan:
           depindex scan --local <folder>                 each sub folder is one repo
@@ -27,6 +27,7 @@ public static class CliApp
           depindex search <text> [--kind <kind>] [--limit <n>]
           depindex usages <kind> <name> [--repo <repo>]  who uses it (direct)
           depindex deps <kind> <name> [--repo <repo>]    what it uses (direct)
+          depindex versions <kind> <name> [--repo <repo>] versions in use, newest first (NuGet packages)
           depindex impact <kind> <name> [--repo <repo>] [--depth <n>] [--format md|csv|json] [--out <file>]
           depindex gaps [--repo <repo>]                  what the index cannot see
           depindex repos                                 scan state per repo
@@ -70,6 +71,7 @@ public static class CliApp
             "search" => await SearchAsync(context),
             "usages" => await EdgesAsync(context, EdgeDirection.Incoming),
             "deps" => await EdgesAsync(context, EdgeDirection.Outgoing),
+            "versions" => await VersionsAsync(context),
             "impact" => await ImpactAsync(context),
             "gaps" => await GapsAsync(context),
             "repos" => await ReposAsync(context),
@@ -197,6 +199,34 @@ public static class CliApp
         return edges.Count == 0 ? 1 : 0;
     }
 
+    private static async Task<int> VersionsAsync(Context c)
+    {
+        if (await ReadTargetAsync(c) is not { } target)
+        {
+            return 2;
+        }
+
+        var groups = await c.Queries.VersionsAsync(target.Kind, target.Name, c.Args["repo"], c.CancellationToken);
+        foreach (var group in groups)
+        {
+            await c.Output.WriteLineAsync($"{group.Version}  ({group.Users.Count} {(group.Users.Count == 1 ? "user" : "users")})");
+            foreach (var edge in group.Users)
+            {
+                var details = string.Join(", ", edge.Attributes
+                    .Where(a => a.Key is not (EdgeAttributes.Version or EdgeAttributes.Resolved))
+                    .Select(a => $"{a.Key}={a.Value}"));
+                await c.Output.WriteLineAsync($"  {edge.FromId}  {Location(edge.Evidence)}  {details}".TrimEnd());
+            }
+        }
+
+        if (groups.Count == 0)
+        {
+            await c.Error.WriteLineAsync($"No users found for {target.Kind} {target.Name}.");
+        }
+
+        return groups.Count == 0 ? 1 : 0;
+    }
+
     private static async Task<int> ImpactAsync(Context c)
     {
         if (await ReadTargetAsync(c) is not { } target)
@@ -288,14 +318,16 @@ public static class CliApp
             return null;
         }
 
-        return (kind, c.Args.Positional[2].ToUpperInvariant());
+        return (kind, c.Args.Positional[2]); // the store ignores case: PAYB010, payb010 and Newtonsoft.Json all match
     }
 
     private static LinkOptions LinkOptions(Context c) => new() { SharedRepos = c.Config.SharedRepos };
 
     private static string Describe(Edge edge) =>
-        $"{edge.FromId} {edge.Kind} {edge.ToId}  {edge.Evidence.Repo}/{edge.Evidence.Path}:{edge.Evidence.Line}" +
+        $"{edge.FromId} {edge.Kind} {edge.ToId}  {Location(edge.Evidence)}" +
         $"  [{edge.Confidence.ToLabel()}{(edge.Stale ? ", stale" : string.Empty)}]";
+
+    private static string Location(Evidence evidence) => $"{evidence.Repo}/{evidence.Path}:{evidence.Line}";
 
     private static async Task<int> UnknownKindAsync(Context c, NodeKind kind)
     {

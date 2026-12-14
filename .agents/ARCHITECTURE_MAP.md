@@ -28,6 +28,11 @@ src/
     JclParser.cs                      JOB, EXEC, DD, PROC/PEND, SET, INCLUDE, SYSTSIN
     Jcl/                              JclStatementReader (fields, continuation, in-stream data), JclOperands
     CobolOptions.cs, JclOptions.cs    extensions, folders, ignored names, utilities (config)
+  DepIndex.DotNet/
+    DotNetModule.cs                   parsers + kinds + impact rules (design section 7b)
+    DotNetKinds.cs                    dotnet_project, msbuild_props, package; references, pins, project_ref, published_by
+    MsBuildParser.cs                  *.csproj/vbproj/fsproj, Directory.Packages.props, Directory.Build.*, packages.config
+    LockFileParser.cs                 packages.lock.json (resolved and transitive versions)
   DepIndex.Sources/
     AzureDevOpsGitSource.cs           list repos → refs (head) → items (tree) → blobs (content)
     AdoRetryHandler.cs                429/5xx/connection retry with Retry-After
@@ -40,6 +45,7 @@ src/
     AppConfig.cs                      depindex.json; CreateCatalog() registers modules
 tests/DepIndex.Tests/
   Cobol/                              parser and classification tests
+  DotNet/                             MSBuild and lock file parsers; impact through the real linker
   Core/                               Linker, ImpactAnalyzer, Indexer (with FakeSource + real SQLite)
   Sources/                            local folder, Azure DevOps (StubHandler)
   Cli/                                end to end on samples/
@@ -49,8 +55,9 @@ tests/DepIndex.Tests/
 
 | Change | Place |
 | --- | --- |
+| New MSBuild item or NuGet file | Test in `tests/.../DotNet/`, code in `MsBuildParser.cs` / `LockFileParser.cs`. Increase `Version`. |
 | New COBOL or JCL statement | Test in `tests/.../Cobol/`, code in `CobolParser.cs` / `JclParser.cs` or `Lexing/`, `Jcl/`. Increase `Version`. |
-| New language (C#/NuGet, PL/I) | New project `src/DepIndex.<Name>` with an `IIndexModule`; register in `AppConfig.CreateCatalog()`. See `docs/learnings/adding-a-module.md`. |
+| New language (PL/I, npm, Java) | New project `src/DepIndex.<Name>` with an `IIndexModule`; register in `AppConfig.CreateCatalog()`. See `docs/learnings/adding-a-module.md`. |
 | New impact behaviour | `ImpactRules` of the module. Not in `ImpactAnalyzer`. |
 | New source (mainframe, Artifacts feed) | `ISourceConnector` in `DepIndex.Sources` (or a new project); wire it in `CliApp.CreateSource`. |
 | New store (PostgreSQL) | New project implementing `IIndexStore`; reuse the SQL of `SqliteIndexStore`. |

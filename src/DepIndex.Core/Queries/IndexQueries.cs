@@ -63,6 +63,11 @@ public sealed class IndexQueries(IIndexStore store, ModuleCatalog catalog)
         return reports;
     }
 
+    /// <summary>The versions in use of a node (for example a NuGet package), newest first (D29).</summary>
+    public async Task<IReadOnlyList<VersionGroup>> VersionsAsync(NodeKind kind, string name, string? repo = null,
+        CancellationToken cancellationToken = default) =>
+        VersionGroups.From(await EdgesAsync(kind, name, EdgeDirection.Incoming, repo, cancellationToken));
+
     public async Task<GapReport> GapsAsync(string? repo = null, int limit = 500, CancellationToken cancellationToken = default)
     {
         var weak = await store.GetWeakEdgesAsync(repo, limit, cancellationToken);

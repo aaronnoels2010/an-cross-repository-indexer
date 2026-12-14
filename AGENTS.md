@@ -1,22 +1,22 @@
 # DepIndex — agent guide
 
 DepIndex indexes all Git repos of one Azure DevOps organisation (2,000+ repos) and builds one dependency graph,
-so a team can see who uses a copybook, program, DB2 table, dataset or (later) NuGet package, and what an update
-affects. Version 0 supports COBOL, DB2, CICS and z/OS JCL batches; C#/NuGet, PostgreSQL, a web UI and an MCP
-server for GitHub Copilot are the next steps. .NET 10, no external services needed for development.
+so a team can see who uses a copybook, program, DB2 table, dataset or NuGet package, which versions are in use,
+and what an update affects. Modules: COBOL, DB2, CICS and z/OS JCL batches; .NET projects with NuGet packages.
+PostgreSQL, an Azure Artifacts reader, a web UI and an MCP server for GitHub Copilot are the next steps. .NET 10, no external services needed for development.
 
 This file is the single source of instructions for every AI agent (Claude Code, GitHub Copilot, others).
 
 ## Session start protocol
 
-Load these at session start (~2,400 tokens in total):
+Load these at session start (~2,700 tokens in total):
 
 1. `.agents/COMMON_MISTAKES.md` — read first; every item cost time before.
 2. `.agents/QUICK_START.md` — commands.
 3. `.agents/ARCHITECTURE_MAP.md` — where code lives and where new code goes.
 
-Then load task-specific docs through `docs/INDEX.md`. Load `docs/design.md` (~2,900 tokens) before any change
-to behaviour, architecture or scope: it holds decisions D1–D22, assumptions, risks and open questions Q1–Q6.
+Then load task-specific docs through `docs/INDEX.md`. Load `docs/design.md` (~4,200 tokens) before any change
+to behaviour, architecture or scope: it holds decisions D1–D32, assumptions, risks and open questions Q1–Q6.
 
 ## Verify command
 
@@ -42,7 +42,7 @@ More commands: `.agents/QUICK_START.md`.
 files and asks the first matching `IDependencyParser` for definitions and references; results are stored per file.
 **Link:** the `Linker` resolves every reference (same repo → shared repos → unique match elsewhere = inferred →
 several = ambiguous → none = unresolved node) and replaces the graph. **Query:** `IndexQueries` serves search,
-usages, deps, impact (per-kind `ImpactRule`) and gaps to the CLI, and later to the web API and MCP tools.
+usages, deps, versions, impact (per-kind `ImpactRule`) and gaps to the CLI, and later to the web API and MCP tools.
 
 ## Architecture quick reference
 
@@ -50,11 +50,12 @@ usages, deps, impact (per-kind `ImpactRule`) and gaps to the CLI, and later to t
 | --- | --- |
 | `src/DepIndex.Core` | Model, plug-in contracts, Indexer, Linker, ImpactAnalyzer, IndexQueries, reports. No package dependencies. |
 | `src/DepIndex.Cobol` | `CobolModule`: COBOL + JCL parsers, node kinds, impact rules. |
+| `src/DepIndex.DotNet` | `DotNetModule`: MSBuild + NuGet lock file parsers, node kinds, impact rules. |
 | `src/DepIndex.Sources` | Azure DevOps REST connector, local folder connector, retry handler, credentials. |
 | `src/DepIndex.Storage.Sqlite` | `SqliteIndexStore` (the only store today). |
 | `src/DepIndex.Cli` | `depindex` CLI and `depindex.json` config; `AppConfig.CreateCatalog()` registers modules. |
 | `tests/DepIndex.Tests` | Unit, integration and end-to-end tests. |
-| `samples/` | Three sample repos and a config, used by the end-to-end tests. |
+| `samples/` | Six sample repos (COBOL/JCL and .NET) and a config, used by the end-to-end tests. |
 | `docs/design.md` | Design, decision log, open questions. |
 
 Details: `.agents/ARCHITECTURE_MAP.md`.
@@ -78,7 +79,8 @@ Details: `.agents/ARCHITECTURE_MAP.md`.
 
 - File-scoped namespaces, records for data, primary constructors, `Async` suffix and a `CancellationToken` on
   every async method.
-- Mainframe names are upper case; parsers upper-case every name they emit.
+- Mainframe names are upper case; NuGet package ids are lower case. A parser normalizes every name it emits, because
+  node ids are case-sensitive. Queries ignore case.
 - Comments explain WHY, not WHAT. Decision ids (`D14`) in comments point to `docs/design.md`.
 - Tests read like specifications: `Copybook_change_reaches_nested_copybooks_and_their_programs_but_not_callers`.
 

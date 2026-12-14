@@ -34,6 +34,8 @@ public sealed class ModuleCatalog
 
     public bool IsGlobal(NodeKind kind) => _kinds.TryGetValue(kind, out var info) && info.IsGlobal;
 
+    public bool IsRepoLocal(NodeKind kind) => _kinds.TryGetValue(kind, out var info) && info.RepoLocal;
+
     /// <summary>The rule for a kind. A kind without a rule follows all incoming edges, one level deep.</summary>
     public ImpactRule RuleFor(NodeKind kind) => _rules.TryGetValue(kind, out var rule) ? rule : new ImpactRule(kind, [], []);
 }
