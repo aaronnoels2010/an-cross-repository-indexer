@@ -24,7 +24,7 @@ public sealed class ImpactReportWriter(IReadOnlyDictionary<string, string?> webU
                 return new ImpactRow(
                     report.Target.Id, item.Distance, item.Node.Kind.Value, item.Node.Name, item.Node.Repo ?? proof.Repo,
                     string.Join('+', item.Edges.Select(e => e.Kind.Value).Distinct()), proof.Path, proof.Line, proof.Commit,
-                    item.Confidence.ToLabel(), item.Stale, Details(item.Edges), Link(proof));
+                    item.Confidence.ToLabel(), item.Stale, Details(item.Edges), FileLink(webUrls.GetValueOrDefault(proof.Repo), proof));
             });
 
     public string Markdown(IReadOnlyList<ImpactReport> reports)
@@ -75,10 +75,10 @@ public sealed class ImpactReportWriter(IReadOnlyDictionary<string, string?> webU
     public string Json(IReadOnlyList<ImpactReport> reports) =>
         JsonSerializer.Serialize(reports.Select(r => new { target = r.Target, rule = r.Rule, items = Rows(r) }), IndexJson.Indented);
 
-    /// <summary>Azure DevOps link to the file and line at the scanned commit.</summary>
-    private string? Link(Evidence proof) =>
-        webUrls.GetValueOrDefault(proof.Repo) is { } baseUrl && !proof.Commit.StartsWith("local-", StringComparison.Ordinal)
-            ? $"{baseUrl}?path=/{Uri.EscapeDataString(proof.Path).Replace("%2F", "/", StringComparison.Ordinal)}" +
+    /// <summary>Azure DevOps link to the file and line at the scanned commit, or null for local sources.</summary>
+    public static string? FileLink(string? repoWebUrl, Evidence proof) =>
+        repoWebUrl is not null && !proof.Commit.StartsWith("local-", StringComparison.Ordinal)
+            ? $"{repoWebUrl}?path=/{Uri.EscapeDataString(proof.Path).Replace("%2F", "/", StringComparison.Ordinal)}" +
               $"&version=GC{proof.Commit}&line={proof.Line}&lineEnd={proof.Line}&lineStartColumn=1&lineEndColumn=1&lineStyle=plain&_a=contents"
             : null;
 

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>DepIndex.Mcp</RootNamespace>
+    <!-- Keep relative db and config paths relative to the shell, like the CLI (the Web SDK defaults to the project folder). -->
+    <RunWorkingDirectory>$(MSBuildStartupDirectory)</RunWorkingDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DepIndex.Core\DepIndex.Core.csproj" />
+    <ProjectReference Include="..\DepIndex.Cli\DepIndex.Cli.csproj" />
+    <ProjectReference Include="..\DepIndex.Storage.Sqlite\DepIndex.Storage.Sqlite.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -16,7 +16,7 @@ src/
     Graph/ImpactAnalyzer.cs           breadth-first walk with the rule of the changed node's kind
     Linking/Linker.cs                 parse results → nodes + edges; RebuildAsync(store, …)
     Indexer.cs                        scan phase + link; IndexerOptions, ScanSummary
-    Queries/IndexQueries.cs           the one query API (CLI now, web/MCP later)
+    Queries/IndexQueries.cs           the one query API (CLI, MCP now; web API later)
     Reporting/ImpactReportWriter.cs   Markdown, CSV, JSON
     Text/TextDecoder.cs, Hashing.cs   UTF-8 → EBCDIC (IBM-037) → Windows-1252; SHA-256 helper
   DepIndex.Cobol/
@@ -43,12 +43,17 @@ src/
   DepIndex.Cli/
     CliApp.cs                         commands; exit 0 ok, 1 nothing found/failed, 2 usage error
     AppConfig.cs                      depindex.json; CreateCatalog() registers modules
+  DepIndex.Mcp/
+    Program.cs                        entry point: McpHost.StartAsync(args)
+    McpHost.cs                        ASP.NET Core host, DI, stateless MCP at /mcp (D33)
+    DepIndexTools.cs                  read-only tools over IndexQueries, 50-row cap, evidence links
 tests/DepIndex.Tests/
   Cobol/                              parser and classification tests
   DotNet/                             MSBuild and lock file parsers; impact through the real linker
   Core/                               Linker, ImpactAnalyzer, Indexer (with FakeSource + real SQLite)
   Sources/                            local folder, Azure DevOps (StubHandler)
   Cli/                                end to end on samples/
+  Mcp/                                tools over samples; real server + MCP client test
 ```
 
 ## Where new code goes
@@ -62,11 +67,12 @@ tests/DepIndex.Tests/
 | New source (mainframe, Artifacts feed) | `ISourceConnector` in `DepIndex.Sources` (or a new project); wire it in `CliApp.CreateSource`. |
 | New store (PostgreSQL) | New project implementing `IIndexStore`; reuse the SQL of `SqliteIndexStore`. |
 | New query or front end (web API, MCP) | Add the query to `IndexQueries`; the front end only calls `IndexQueries`. |
+| New MCP tool | Add a `[McpServerTool]` method in `DepIndex.Mcp/DepIndexTools.cs`; call `IndexQueries`, cap rows at 50 and add `ImpactReportWriter.FileLink` (D13). |
 | New setting | Options class of the module, or `AppConfig`; document it in `README.md`. |
 
 ## Data flow
 
 ```
 ISourceConnector → Indexer (per repo, by blob SHA) → IDependencyParser → IIndexStore.files
-                 → Linker.RebuildAsync → IIndexStore.nodes/edges → IndexQueries → CLI / web / MCP
+                 → Linker.RebuildAsync → IIndexStore.nodes/edges → IndexQueries → CLI / MCP / web
 ```

@@ -38,6 +38,16 @@ R scan --ado <organization> --project <project> --verbose
 R scan --ado <organization> --force          # after a parser settings change
 ```
 
+## Run the MCP endpoint
+
+```bash
+dotnet run --project src/DepIndex.Mcp -- --db /tmp/demo.db --config samples/depindex.json
+# endpoint: http://localhost:5080/mcp (--urls http://127.0.0.1:5099 changes the address)
+```
+
+Point VS Code (`.vscode/mcp.json`) or another MCP client at the URL. Tools: `search`, `usages`, `deps`,
+`versions`, `impact`, `gaps`. All are read-only and return at most 50 rows (D13). No authentication (D34).
+
 ## Debugging
 
 - See what one file gives: write a parser test with the file text inline (see `docs/learnings/testing-patterns.md`).

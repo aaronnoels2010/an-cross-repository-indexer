@@ -73,6 +73,8 @@ Status: design accepted 2026-12-14. Version 0 builds the COBOL and JCL (batch) p
 | D30 | The CLI keeps names as typed; the store matches names without case. | Upper-case every name. | Package ids and project folders are not upper case; mainframe names still match. |
 | D31 | A node kind can be **repo-local** (`NodeKindInfo.RepoLocal`). A reference to it resolves only in its own repo; otherwise it is `unresolved`. `dotnet_project` is repo-local. The linker matches names without case. | D19 order for all kinds. | A ProjectReference never points to another repo. Generic folder names (`src/Core`, `.`) would give false inferred edges across 2,000 repos. |
 | D32 | Packaging refinements to D28: `IsPackable=false` wins over `PackageId` and `GeneratePackageOnBuild`; a property with a `Condition` is ignored; `$(MSBuildProjectName)` is known; a package id with any other unknown `$(…)` gives a parse warning and no `published_by` edge; a package reference with an unknown `$(…)` id is `unresolved`. | Keep the text as a package id. | A package is a global node: a false id such as `$(companyprefix).a` would merge unrelated repos. |
+| D33 | The MCP endpoint is its own ASP.NET Core project (`DepIndex.Mcp`) with `ModelContextProtocol.AspNetCore` 2.4.1 and the stateless HTTP transport at `/mcp` (default `http://localhost:5080`). Six read-only tools (`search`, `usages`, `deps`, `versions`, `impact`, `gaps`) map to `IndexQueries`, cap output at 50 rows and add Azure DevOps file links with `ImpactReportWriter.FileLink`. | Put the MCP server in the CLI process (stdio) or in the future combined API host. | D7 needs one central HTTP endpoint. The stateless transport keeps no session state to lose on restart. The future web API can move into the same host. |
+| D34 | The MCP endpoint has no authentication in version 1. It binds to localhost by default and runs inside the company network (A3, A4). | Token or SSO check from day one. | A4 gives all users all results. Add SSO or API authentication with the REST API and web UI (R3). |
 
 ## 5. Architecture
 
@@ -105,6 +107,7 @@ Azure DevOps Git / local folder  ──ISourceConnector──▶  Indexer (scan 
 | `DepIndex.Sources` | `LocalFolderSource`, `AzureDevOpsGitSource`, rate-limit handler. |
 | `DepIndex.Storage.Sqlite` | `SqliteIndexStore`. |
 | `DepIndex.Cli` | Command line: `scan`, `link`, `search`, `usages`, `deps`, `versions`, `impact`, `gaps`, `repos`, `kinds`. |
+| `DepIndex.Mcp` | ASP.NET Core host with the read-only MCP tools at `/mcp` (D33). |
 
 ## 6. Graph model (COBOL and JCL module)
 
@@ -197,7 +200,7 @@ Behaviours, each built test first:
 - Azure Artifacts feed reader (published versions of internal packages, D2).
 - .NET: version-range filters (`NuGet.Versioning`), properties from `Directory.Build.props`, central version per project.
 - PostgreSQL adapter for `IIndexStore`.
-- ASP.NET Core API, web UI and MCP endpoint over `IndexQueries`.
+- ASP.NET Core API and web UI over `IndexQueries`.
 - Owner data (Q4), contract mapping (Q1).
 
 ## 10. Open questions

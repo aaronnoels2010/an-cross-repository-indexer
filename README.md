@@ -9,15 +9,16 @@ COBOL, DB2, CICS and JCL batch sources and in .NET projects (NuGet packages), li
 - **Which versions are in use?** (`versions`)
 - **What can the index not see?** (`gaps`)
 
-It has a COBOL/JCL module, a .NET/NuGet module, a local-folder source, an Azure DevOps source, a SQLite store and a CLI.
-The design, the decisions (D1–D32) and the open questions are in [docs/design.md](docs/design.md).
+It has a COBOL/JCL module, a .NET/NuGet module, a local-folder source, an Azure DevOps source, a SQLite store, a CLI
+and an MCP endpoint for GitHub Copilot.
+The design, the decisions (D1–D34) and the open questions are in [docs/design.md](docs/design.md).
 
 ## Quick start
 
 Requires the .NET 10 SDK.
 
 ```bash
-dotnet test                                   # 118 tests
+dotnet test                                   # 129 tests
 dotnet run --project src/DepIndex.Cli -- scan --local samples/repos --config samples/depindex.json
 dotnet run --project src/DepIndex.Cli -- impact copybook ADDRREC
 dotnet run --project src/DepIndex.Cli -- impact dataset PAY.PAYMENT.REPORT --format csv --out impact.csv
@@ -50,6 +51,30 @@ depindex scan --ado <organization> [--project <project>] --config depindex.json 
   of its settings, so unchanged files are parsed again with the new settings.
 
 To start small, scan one project first, or clone some repos into a folder and use `--local`.
+
+## MCP endpoint (GitHub Copilot)
+
+`src/DepIndex.Mcp` serves the read-only MCP endpoint at `http://localhost:5080/mcp` (HTTP, stateless).
+It reads the same index database as the CLI (`--db` or `database` in the config, `--config` for settings).
+
+```bash
+dotnet run --project src/DepIndex.Mcp -- --db /tmp/demo.db --config samples/depindex.json
+```
+
+The tools are `search`, `usages`, `deps`, `versions`, `impact` and `gaps`. Each calls `IndexQueries`, returns at most
+50 rows as text and adds an Azure DevOps link to every file and line when the repo has a web URL (D13, D33).
+Set `--urls` or `ASPNETCORE_URLS` to change the address. Version 1 has no authentication (D34); keep the endpoint
+inside the company network.
+
+VS Code (GitHub Copilot), `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "depindex": { "type": "http", "url": "http://localhost:5080/mcp" }
+  }
+}
+```
 
 ## Commands
 
@@ -128,7 +153,7 @@ ISourceConnector ──▶ Indexer (scan: per repo, by blob SHA) ──▶ IInde
                                                                   │
                                        IndexQueries (search, usages, deps, impact, gaps)
                                                                   │
-                                         CLI now · Web API / UI and MCP for Copilot next
+                                         CLI · MCP (DepIndex.Mcp) now · Web API / UI next
 ```
 
 | Project | Content |
@@ -139,6 +164,7 @@ ISourceConnector ──▶ Indexer (scan: per repo, by blob SHA) ──▶ IInde
 | `src/DepIndex.Sources` | `LocalFolderSource`, `AzureDevOpsGitSource`, `AdoRetryHandler`, `AdoCredential`. |
 | `src/DepIndex.Storage.Sqlite` | `SqliteIndexStore`. |
 | `src/DepIndex.Cli` | `depindex` command line and `depindex.json` loading. |
+| `src/DepIndex.Mcp` | ASP.NET Core host for the read-only MCP endpoint at `/mcp` (`search`, `usages`, `deps`, `versions`, `impact`, `gaps`). |
 | `tests/DepIndex.Tests` | Unit and end-to-end tests. |
 | `samples/` | Six small sample repos (three COBOL/JCL, three .NET) and a config. |
 
@@ -150,7 +176,7 @@ ISourceConnector ──▶ Indexer (scan: per repo, by blob SHA) ──▶ IInde
 | Find a new COBOL or JCL statement | Add a test in `tests/DepIndex.Tests/Cobol`, then a method in `CobolParser` or `JclParser`. Increase the parser `Version`, so cached results are parsed again. |
 | Read the mainframe (Endevor, ChangeMan, PDS export) | Implement `ISourceConnector`. A folder export already works with `scan --local`. |
 | Use PostgreSQL | Implement `IIndexStore` (copy the SQLite SQL; it is plain SQL). |
-| Add the web UI or the MCP server for GitHub Copilot | Build an ASP.NET Core host over `IndexQueries`. Map MCP tools to `SearchAsync`, `EdgesAsync`, `ImpactAsync`, `VersionsAsync`, `GapsAsync` and return at most 50 rows plus a link (decision D13). |
+| Add the web UI or REST API | Build an ASP.NET Core host over `IndexQueries`. Add MCP tools to `DepIndex.Mcp/DepIndexTools.cs`; return at most 50 rows plus a link (decision D13). |
 | Change what an impact includes | Change the `ImpactRules` of the module (design section 7). |
 
 ## Known limits
@@ -173,4 +199,4 @@ ISourceConnector ──▶ Indexer (scan: per repo, by blob SHA) ──▶ IInde
   (see `gaps`) and no published package is recorded.
 - .NET: item `Condition` attributes are ignored, so every item counts; a property with a `Condition` is not used. Old `<Reference HintPath=…>` items are ignored;
   `packages.config` gives those packages. Version ranges are shown as written; there is no range filter yet.
-- No Artifacts feed reader, web UI or MCP server yet (see design section 9).
+- No Artifacts feed reader, web UI or REST API yet (see design section 9). The MCP endpoint has no authentication in version 1 (D34).

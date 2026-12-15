@@ -3,7 +3,8 @@
 DepIndex indexes all Git repos of one Azure DevOps organisation (2,000+ repos) and builds one dependency graph,
 so a team can see who uses a copybook, program, DB2 table, dataset or NuGet package, which versions are in use,
 and what an update affects. Modules: COBOL, DB2, CICS and z/OS JCL batches; .NET projects with NuGet packages.
-PostgreSQL, an Azure Artifacts reader, a web UI and an MCP server for GitHub Copilot are the next steps. .NET 10, no external services needed for development.
+An MCP endpoint for GitHub Copilot is in `src/DepIndex.Mcp`. PostgreSQL, an Azure Artifacts reader and a web UI
+are the next steps. .NET 10, no external services needed for development.
 
 This file is the single source of instructions for every AI agent (Claude Code, GitHub Copilot, others).
 
@@ -16,7 +17,7 @@ Load these at session start (~2,700 tokens in total):
 3. `.agents/ARCHITECTURE_MAP.md` — where code lives and where new code goes.
 
 Then load task-specific docs through `docs/INDEX.md`. Load `docs/design.md` (~4,200 tokens) before any change
-to behaviour, architecture or scope: it holds decisions D1–D32, assumptions, risks and open questions Q1–Q6.
+to behaviour, architecture or scope: it holds decisions D1–D34, assumptions, risks and open questions Q1–Q6.
 
 ## Verify command
 
@@ -42,7 +43,8 @@ More commands: `.agents/QUICK_START.md`.
 files and asks the first matching `IDependencyParser` for definitions and references; results are stored per file.
 **Link:** the `Linker` resolves every reference (same repo → shared repos → unique match elsewhere = inferred →
 several = ambiguous → none = unresolved node) and replaces the graph. **Query:** `IndexQueries` serves search,
-usages, deps, versions, impact (per-kind `ImpactRule`) and gaps to the CLI, and later to the web API and MCP tools.
+usages, deps, versions, impact (per-kind `ImpactRule`) and gaps to the CLI and to the MCP tools in `DepIndex.Mcp`,
+and later to the web API.
 
 ## Architecture quick reference
 
@@ -54,6 +56,7 @@ usages, deps, versions, impact (per-kind `ImpactRule`) and gaps to the CLI, and 
 | `src/DepIndex.Sources` | Azure DevOps REST connector, local folder connector, retry handler, credentials. |
 | `src/DepIndex.Storage.Sqlite` | `SqliteIndexStore` (the only store today). |
 | `src/DepIndex.Cli` | `depindex` CLI and `depindex.json` config; `AppConfig.CreateCatalog()` registers modules. |
+| `src/DepIndex.Mcp` | ASP.NET Core host for the read-only MCP endpoint at `/mcp` (D33). |
 | `tests/DepIndex.Tests` | Unit, integration and end-to-end tests. |
 | `samples/` | Six sample repos (COBOL/JCL and .NET) and a config, used by the end-to-end tests. |
 | `docs/design.md` | Design, decision log, open questions. |

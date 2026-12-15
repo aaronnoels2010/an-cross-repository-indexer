@@ -7,7 +7,7 @@
 | `.agents/QUICK_START.md` | Always, at session start | 400 |
 | `.agents/ARCHITECTURE_MAP.md` | Always, at session start | 1,300 |
 | `docs/design.md` | Before any change to behaviour, scope or architecture | 4,200 |
-| `README.md` | User-facing commands, config keys, known limits | 2,900 |
+| `README.md` | User-facing commands, config keys, known limits | 3,300 |
 | `docs/learnings/testing-patterns.md` | Writing or fixing tests | 600 |
 | `docs/learnings/adding-a-module.md` | Adding PL/I, npm or another language; changing the .NET module | 600 |
 | `.agents/DOCUMENTATION_MAINTENANCE.md` | After a task, before the commit | 200 |
@@ -19,5 +19,5 @@
 - **Add a language or technology** → `adding-a-module.md`, then `docs/design.md` (decisions D17, D11).
 - **Change what an impact report includes** → `docs/design.md` section 7, then `CobolModule.ImpactRules`.
 - **Azure DevOps scan problem (403, 203, 429, slow)** → `COMMON_MISTAKES.md` items 15–18, then `src/DepIndex.Sources`.
-- **New store, web API or MCP server** → `ARCHITECTURE_MAP.md` "Where new code goes", then `docs/design.md` section 9.
+- **New store, web API or MCP tool** → `ARCHITECTURE_MAP.md` "Where new code goes", then `docs/design.md` sections 9 and 4 (D33, D34).
 - **Answer an open question (Q1–Q6)** → `docs/design.md` section 10, then record the decision.
