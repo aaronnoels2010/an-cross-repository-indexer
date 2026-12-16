@@ -21,6 +21,7 @@ R impact package Newtonsoft.Json
 R versions package Newtonsoft.Json
 R deps dotnet_project src/Orders.Api
 R usages copybook CUSTREC
+R usages keyword AddDocument                 # needs "keywords" in the config (README "Find words")
 R deps jcl_job PAYNIGHT
 R search PAY --kind program
 R gaps
@@ -35,7 +36,7 @@ R link
 export ADO_TOKEN=$(az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv)
 # or: export ADO_PAT=<read-only PAT with Code (Read)>
 R scan --ado <organization> --project <project> --verbose
-R scan --ado <organization> --force          # after a parser settings change
+R scan --ado <organization> --force          # after a parser settings or "keywords" change
 ```
 
 ## Run the MCP endpoint

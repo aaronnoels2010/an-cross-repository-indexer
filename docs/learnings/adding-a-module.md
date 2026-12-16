@@ -13,6 +13,8 @@ worked example: read `DotNetModule.cs` first. Steps, each test first:
    - One file defines a node; other files may only reference from it. Example: the `.csproj` defines the
      `dotnet_project`; `packages.config` and `packages.lock.json` only add references (D24).
    - Normalize names to one case (node ids are case-sensitive).
+   - A parser that must read files that another parser reads too (for example a text search) goes in
+     `SupplementaryParsers`, not in `Parsers`: only the first matching `Parsers` entry reads a file (D35).
    - A reference you cannot resolve gets `Confidence.Unresolved`, so the linker does not guess a node in
      another repo (see `MsBuildParser.ProjectEdge`).
    - Untrusted XML: DTD prohibited, no resolver (`MsBuildParser.Load`).

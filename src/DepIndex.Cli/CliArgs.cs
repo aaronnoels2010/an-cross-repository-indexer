@@ -3,7 +3,7 @@ namespace DepIndex.Cli;
 /// <summary>Minimal argument parser: positional values, "--name value" options and "--flag" switches.</summary>
 public sealed class CliArgs
 {
-    private static readonly HashSet<string> Flags = ["force", "verbose", "help"];
+    private static readonly HashSet<string> Flags = ["force", "verbose", "help", "no-blob-cache"];
 
     private readonly Dictionary<string, string> _options = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _flags = new(StringComparer.OrdinalIgnoreCase);

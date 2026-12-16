@@ -6,6 +6,7 @@
     <ProjectReference Include="..\DepIndex.Sources\DepIndex.Sources.csproj" />
     <ProjectReference Include="..\DepIndex.Storage.Sqlite\DepIndex.Storage.Sqlite.csproj" />
     <ProjectReference Include="..\DepIndex.DotNet\DepIndex.DotNet.csproj" />
+    <ProjectReference Include="..\DepIndex.Keywords\DepIndex.Keywords.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -28,6 +28,12 @@ public interface IIndexModule
 
     IReadOnlyList<IDependencyParser> Parsers { get; }
 
+    /// <summary>
+    /// Parsers that read a file in addition to the first matching entry of <see cref="Parsers"/> (D35). They can
+    /// only add to the result of the file, never replace it.
+    /// </summary>
+    IReadOnlyList<IDependencyParser> SupplementaryParsers => [];
+
     IReadOnlyList<NodeKindInfo> NodeKinds { get; }
 
     IReadOnlyList<ImpactRule> ImpactRules { get; }

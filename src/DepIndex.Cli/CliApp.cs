@@ -20,7 +20,7 @@ public static class CliApp
           depindex scan --local <folder>                 each sub folder is one repo
           depindex scan --ado <organization> [--project <name>]
                                                          needs ADO_PAT or ADO_TOKEN in the environment
-               [--force] [--parallel <n>] [--verbose]
+               [--force] [--parallel <n>] [--verbose] [--no-blob-cache]
           depindex link                                  rebuild the graph (after a config change)
 
         Query:
@@ -124,13 +124,20 @@ public static class CliApp
         }
 
         var http = new HttpClient(new AdoRetryHandler { InnerHandler = new SocketsHttpHandler() }) { Timeout = TimeSpan.FromMinutes(5) };
-        return (new AzureDevOpsGitSource(new AzureDevOpsOptions
+        ISourceConnector ado = new AzureDevOpsGitSource(new AzureDevOpsOptions
         {
             Organization = organization,
             Project = c.Args["project"] ?? c.Config.AzureDevOps.Project,
             BaseUrl = c.Config.AzureDevOps.BaseUrl,
             Credential = credential,
-        }, http), null);
+        }, http);
+        if (c.Args.Has("no-blob-cache"))
+        {
+            return (ado, null);
+        }
+
+        var cacheFolder = c.Config.BlobCache ?? $"{c.Args["db"] ?? c.Config.Database}.blobs";
+        return (new BlobCachingSource(ado, cacheFolder, c.Config.MaxFileBytes), null);
     }
 
     private static AdoCredential? ResolveCredential()

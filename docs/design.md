@@ -75,6 +75,9 @@ Status: design accepted 2026-12-14. Version 0 builds the COBOL and JCL (batch) p
 | D32 | Packaging refinements to D28: `IsPackable=false` wins over `PackageId` and `GeneratePackageOnBuild`; a property with a `Condition` is ignored; `$(MSBuildProjectName)` is known; a package id with any other unknown `$(…)` gives a parse warning and no `published_by` edge; a package reference with an unknown `$(…)` id is `unresolved`. | Keep the text as a package id. | A package is a global node: a false id such as `$(companyprefix).a` would merge unrelated repos. |
 | D33 | The MCP endpoint is its own ASP.NET Core project (`DepIndex.Mcp`) with `ModelContextProtocol.AspNetCore` 2.4.1 and the stateless HTTP transport at `/mcp` (default `http://localhost:5080`). Six read-only tools (`search`, `usages`, `deps`, `versions`, `impact`, `gaps`) map to `IndexQueries`, cap output at 50 rows and add Azure DevOps file links with `ImpactReportWriter.FileLink`. | Put the MCP server in the CLI process (stdio) or in the future combined API host. | D7 needs one central HTTP endpoint. The stateless transport keeps no session state to lose on restart. The future web API can move into the same host. |
 | D34 | The MCP endpoint has no authentication in version 1. It binds to localhost by default and runs inside the company network (A3, A4). | Token or SSO check from day one. | A4 gives all users all results. Add SSO or API authentication with the REST API and web UI (R3). |
+| D35 | A **keyword module** (`DepIndex.Keywords`) finds terms from the config (`keywords.terms`) as text in file content or file path. A term has a name, optional aliases and optional file extensions. A hit is an edge `source_file --mentions--> keyword` with confidence `inferred` and the attributes `match`, `occurrences`, `in`. Only the first line of a file is recorded; no source text is stored. Core gets **supplementary parsers** (`IIndexModule.SupplementaryParsers`): a file is read by the first matching parser and by every matching supplementary parser, joined in a combined parser (id and version are joined too). The module reads only listed extensions and never `node_modules`, `bin`, `obj`, `packages`, `.git`. | Full-text search (FTS5) with no graph; a second parser list per module; one parser per file with keywords inside the .NET parser; edge per line; store the matching line. | The impact question "who uses this name" crosses file types, and a `.csproj` is already read by the MSBuild parser. Supplementary parsers add that without a language rule in Core (D17). A text match is weak, so it is `inferred` and does not enter `gaps`. The first line and a count keep the index small and keep secrets in config files out of it. A new or changed term list needs `scan --force` (D22). |
+| D36 | A **blob cache** (`BlobCachingSource` in `DepIndex.Sources`) wraps the Azure DevOps connector. It keeps the content of each blob read as one gzip file per blob SHA in a folder (default `<database>.blobs`, config `blobCache`, off with `--no-blob-cache`). Blobs over `maxFileBytes` and non-hexadecimal ids are not stored. A damaged or unwritable entry falls back to the connector. | Re-read all files from Azure DevOps after each term change; FTS5 over all file text; a batch blob download (zip) only. | Terms are not known upfront and each change needs every listed file again (D35), which costs about one request per file. A blob SHA never changes, so a cached copy is always valid. A term change then costs disk reads and parsing, not requests. The cache holds repo source text, unlike the index (D35): it sits on the machine that runs the scan, outside the database, and must be protected like the repos (R3, A4). Batch download can still speed up the first fill. |
+| D37 | The keyword parser searches **all spellings of all terms in one pass** (`SearchValues<string>`, ignore case) and then assigns each hit to the terms whose spelling starts there. The result is the same as before: per term the first line, the matched text, and the number of places of all spellings (places of one spelling do not overlap). The parser `Version` does not change. | One `IndexOf` per spelling (cost grows with the number of terms); a regular expression with alternation; a hand-written Aho-Corasick automaton. | The term list grows, and most files hold no term. One pass makes the cost of a file almost independent of the number of terms. A check on random text with 198 terms gave equal results and about 70 times less time on a 1 MB file with no hit. `SearchValues` is part of .NET and needs no package. |
 
 ## 5. Architecture
 
@@ -104,6 +107,7 @@ Azure DevOps Git / local folder  ──ISourceConnector──▶  Indexer (scan 
 | `DepIndex.Core` | Domain model, plug-in interfaces, Indexer, Linker, ImpactAnalyzer, IndexQueries, text decoding. No external dependencies. |
 | `DepIndex.Cobol` | `CobolModule`: COBOL normalizer and tokenizer, COBOL parser, JCL parser, COBOL/JCL node kinds and impact rules. |
 | `DepIndex.DotNet` | `DotNetModule`: MSBuild parser (project, props, packages.config), NuGet lock file parser, .NET node kinds and impact rules. |
+| `DepIndex.Keywords` | `KeywordsModule`: configured terms found in file content and paths (D35). |
 | `DepIndex.Sources` | `LocalFolderSource`, `AzureDevOpsGitSource`, rate-limit handler. |
 | `DepIndex.Storage.Sqlite` | `SqliteIndexStore`. |
 | `DepIndex.Cli` | Command line: `scan`, `link`, `search`, `usages`, `deps`, `versions`, `impact`, `gaps`, `repos`, `kinds`. |
@@ -166,6 +170,20 @@ Every edge has evidence (repo, path, line, commit) and a confidence:
 | --- | --- | --- |
 | `package` | `references`, `pins`, `project_ref`, `published_by` | `dotnet_project`, `package` (users → their projects → their packages → users) |
 | `dotnet_project` | `references`, `project_ref`, `published_by` | `dotnet_project`, `package` |
+
+## 6c. Graph model and impact rule (keyword module)
+
+| Node kind | Scope | Defined by |
+| --- | --- | --- |
+| `keyword` | global | referenced only; the name is the term as written in the config |
+| `source_file` | repo | a file that holds a term; the name is its path |
+
+| Edge kind | From → To | Attributes |
+| --- | --- | --- |
+| `mentions` | source_file → keyword | `match` (spelling in the file), `occurrences`, `in` (`text` or `path`) |
+
+A `keyword` change follows incoming `mentions` edges and stops at the files. A mention alone does not prove use: a shared
+assembly can bundle components that an app never calls. Add the call site (for example a method name) as a term too.
 
 ## 8. Build plan for version 0
 

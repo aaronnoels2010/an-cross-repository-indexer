@@ -2,6 +2,7 @@ using System.Text.Json;
 using DepIndex.Cobol;
 using DepIndex.Core.Modules;
 using DepIndex.DotNet;
+using DepIndex.Keywords;
 
 namespace DepIndex.Cli;
 
@@ -19,12 +20,17 @@ public sealed class AppConfig
 
     public long MaxFileBytes { get; set; } = 5 * 1024 * 1024;
 
+    /// <summary>Folder that keeps the content of Azure DevOps blobs (decision D36). Default: the database path plus ".blobs".</summary>
+    public string? BlobCache { get; set; }
+
     public AzureDevOpsSection AzureDevOps { get; set; } = new();
 
     public CobolOptions Cobol { get; set; } = new();
 
     public JclOptions Jcl { get; set; } = new();
 
+    /// <summary>Words to find in the files of all repos (decision D35). Without terms, the keyword module reads no file.</summary>
+    public KeywordOptions Keywords { get; set; } = new();
     public sealed class AzureDevOpsSection
     {
         public string? Organization { get; set; }
@@ -47,5 +53,5 @@ public sealed class AppConfig
     }
 
     /// <summary>The one place that decides which language modules are active. Add new modules here.</summary>
-    public ModuleCatalog CreateCatalog() => new([new CobolModule(Cobol, Jcl), new DotNetModule()]);
+    public ModuleCatalog CreateCatalog() => new([new CobolModule(Cobol, Jcl), new DotNetModule(), new KeywordsModule(Keywords)]);
 }

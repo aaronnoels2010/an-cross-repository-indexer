@@ -7,3 +7,6 @@ obj/
 .idea/
 TestResults/
 out/
+aginsurance.db.blobs/
+.github/
+/.vscode

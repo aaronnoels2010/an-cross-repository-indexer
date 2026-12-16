@@ -11,7 +11,7 @@ COBOL, DB2, CICS and JCL batch sources and in .NET projects (NuGet packages), li
 
 It has a COBOL/JCL module, a .NET/NuGet module, a local-folder source, an Azure DevOps source, a SQLite store, a CLI
 and an MCP endpoint for GitHub Copilot.
-The design, the decisions (D1–D34) and the open questions are in [docs/design.md](docs/design.md).
+The design, the decisions (D1–D35) and the open questions are in [docs/design.md](docs/design.md).
 
 ## Quick start
 
@@ -80,7 +80,7 @@ VS Code (GitHub Copilot), `.vscode/mcp.json`:
 
 | Command | Purpose |
 | --- | --- |
-| `scan --local <folder>` / `scan --ado <org>` | Scan phase + link phase. `--force` rescans all repos. |
+| `scan --local <folder>` / `scan --ado <org>` | Scan phase + link phase. `--force` rescans all repos. `--no-blob-cache` switches the blob cache off (Azure DevOps only). |
 | `link` | Rebuild the graph from stored parse results (for example after a change to `sharedRepos`). |
 | `search <text> [--kind k]` | Find nodes by name. |
 | `usages <kind> <name>` | Direct users. |
@@ -92,7 +92,37 @@ VS Code (GitHub Copilot), `.vscode/mcp.json`:
 | `kinds` | Node kinds and their impact rules. |
 
 Kinds: `program`, `copybook`, `jcl_job`, `jcl_proc`, `jcl_include`, `db2_table`, `dataset`, `utility`,
-`dotnet_project`, `msbuild_props`, `package`. Names ignore case: `newtonsoft.json` and `Newtonsoft.Json` are the same.
+`dotnet_project`, `msbuild_props`, `package`, `keyword`, `source_file`. Names ignore case: `newtonsoft.json` and `Newtonsoft.Json` are the same.
+
+## Find words (keywords)
+
+The keyword module finds terms from the config in the content and the path of files, in all repos (D35). Use it for
+names that no project file or COBOL statement declares: service names, repo names, SOAP operations, namespaces, method names.
+
+```json
+{
+  "keywords": {
+    "terms": [
+      { "name": "AddDocument" },
+      { "name": "IGFacade", "aliases": ["IG Facade"], "extensions": [".csproj", ".config", ".vb", ".cs"] }
+    ]
+  }
+}
+```
+
+- The search ignores case and matches any part of the text, so `AddDocument` also finds `AddDocuments`. Use a longer name to narrow it.
+- A term with `extensions` counts only in those file types. Without it, every file type that is read counts.
+- `keywords.extensions` lists the file types that are downloaded (default: code, project, config, service, XML, JSON, YAML, CSV, SQL, Markdown).
+  `keywords.ignoredFolders` lists folders that are never read (default: `node_modules`, `bin`, `obj`, `packages`, `.git`).
+- Query: `usages keyword AddDocument` (files with the first line), `impact keyword IGFacade`, `search IG --kind keyword`.
+  An edge is `inferred` and has `match`, `occurrences` and `in` (`text` or `path`). The index stores no source text.
+- A mention does not prove use. A shared assembly can bundle components that an app never calls. Add the call site as a term.
+- After a change to `keywords`, run `scan --force`: unchanged repos are skipped otherwise. The first run reads every
+  file of the listed types in all repos, so it takes much longer than a scan without keywords. Use `--project` to test on one project first.
+- An Azure DevOps scan keeps the content of every blob it reads in a gzip cache next to the database (`<database>.blobs`, D36).
+  The first scan fills it. After that, a new or changed term reads files from disk, not from the network. A new file type
+  downloads only the blobs that are not cached. Set `blobCache` in the config to move the folder, or use `--no-blob-cache`
+  to switch it off. The cache can be deleted at any time; it only holds copies of repo content, so protect it like the repos.
 
 ## What the COBOL/JCL module finds
 
@@ -141,7 +171,7 @@ See [samples/depindex.json](samples/depindex.json). Main settings:
 - `sharedRepos`: repos with shared copybooks/programs, in order of preference.
 - `cobol.programExtensions`, `cobol.copybookExtensions`, `cobol.programFolders`, `cobol.copybookFolders`, `cobol.ignoredNames`.
 - `jcl.jobExtensions`, `jcl.procExtensions`, `jcl.jobFolders`, `jcl.procFolders`, `jcl.utilityPrograms`.
-- `maxParallelRepos` and `maxParallelFilesPerRepo` (requests in flight = both multiplied; lower them when Azure DevOps throttles), `maxFileBytes`, `database`, `azureDevOps.organization`, `azureDevOps.project`.
+- `maxParallelRepos` and `maxParallelFilesPerRepo` (requests in flight = both multiplied; lower them when Azure DevOps throttles), `maxFileBytes`, `blobCache`, `database`, `azureDevOps.organization`, `azureDevOps.project`.
 
 ## Architecture
 
@@ -161,6 +191,7 @@ ISourceConnector ──▶ Indexer (scan: per repo, by blob SHA) ──▶ IInde
 | `src/DepIndex.Core` | Model, plug-in contracts, Indexer, Linker, ImpactAnalyzer, IndexQueries, reports. No package dependencies. |
 | `src/DepIndex.Cobol` | `CobolModule`: COBOL and JCL parsers, kinds, impact rules. |
 | `src/DepIndex.DotNet` | `DotNetModule`: MSBuild and NuGet lock file parsers, kinds, impact rules. |
+| `src/DepIndex.Keywords` | `KeywordsModule`: configured words found in file content and paths. |
 | `src/DepIndex.Sources` | `LocalFolderSource`, `AzureDevOpsGitSource`, `AdoRetryHandler`, `AdoCredential`. |
 | `src/DepIndex.Storage.Sqlite` | `SqliteIndexStore`. |
 | `src/DepIndex.Cli` | `depindex` command line and `depindex.json` loading. |

@@ -4,6 +4,7 @@
     <Project Path="src/DepIndex.Cobol/DepIndex.Cobol.csproj" />
     <Project Path="src/DepIndex.Core/DepIndex.Core.csproj" />
     <Project Path="src/DepIndex.DotNet/DepIndex.DotNet.csproj" />
+    <Project Path="src/DepIndex.Keywords/DepIndex.Keywords.csproj" />
     <Project Path="src/DepIndex.Mcp/DepIndex.Mcp.csproj" />
     <Project Path="src/DepIndex.Sources/DepIndex.Sources.csproj" />
     <Project Path="src/DepIndex.Storage.Sqlite/DepIndex.Storage.Sqlite.csproj" />

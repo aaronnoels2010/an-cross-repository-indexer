@@ -17,7 +17,7 @@ Load these at session start (~2,700 tokens in total):
 3. `.agents/ARCHITECTURE_MAP.md` — where code lives and where new code goes.
 
 Then load task-specific docs through `docs/INDEX.md`. Load `docs/design.md` (~4,200 tokens) before any change
-to behaviour, architecture or scope: it holds decisions D1–D34, assumptions, risks and open questions Q1–Q6.
+to behaviour, architecture or scope: it holds decisions D1–D37, assumptions, risks and open questions Q1–Q6.
 
 ## Verify command
 
@@ -53,6 +53,7 @@ and later to the web API.
 | `src/DepIndex.Core` | Model, plug-in contracts, Indexer, Linker, ImpactAnalyzer, IndexQueries, reports. No package dependencies. |
 | `src/DepIndex.Cobol` | `CobolModule`: COBOL + JCL parsers, node kinds, impact rules. |
 | `src/DepIndex.DotNet` | `DotNetModule`: MSBuild + NuGet lock file parsers, node kinds, impact rules. |
+| `src/DepIndex.Keywords` | `KeywordsModule`: configured words found in file content and paths (`keyword`, `source_file`, `mentions`; D35). |
 | `src/DepIndex.Sources` | Azure DevOps REST connector, local folder connector, retry handler, credentials. |
 | `src/DepIndex.Storage.Sqlite` | `SqliteIndexStore` (the only store today). |
 | `src/DepIndex.Cli` | `depindex` CLI and `depindex.json` config; `AppConfig.CreateCatalog()` registers modules. |

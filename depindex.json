@@ -1,0 +1,79 @@
+{
+  "database": "aginsurance.db",
+  "keywords": {
+    // A match is a text match (case ignored, any part of the text) in file content or file path.
+    // A mention alone does not prove use: a shared assembly can bundle components that an app never calls.
+    // Search for the call site (AddDocument) as well.
+    "terms": [
+      // Document management services (JX WW)
+      { "name": "jxwwdocumentapi" },
+      { "name": "VIJXWWdocumentapi" },
+      { "name": "JXWWDocumentManagementServices" },       // repository name
+      { "name": "PIJXWWDocumentMgmtServices" },           // IIS application name
+      { "name": "AG.JX.WWDocumentsManagementServices" },  // integration tracking name
+      { "name": "WWGenerateDocumentsService.svc" },       // service file
+      { "name": "WWGetDocumentsService.svc" },            // service file
+      { "name": "DeliverDistribution" },                  // SOAP operation
+      { "name": "PreviewDocument" },                      // SOAP operation
+      { "name": "EDMSDistributionRQ" },                   // message type
+      { "name": "schemas.aginsurance.be/Corporate" },
+
+      // IG imaging (Azure DevOps repos "VSTS IG Facade" and "VSTS IG Toolkit")
+      { "name": "ig-fac-imaging-facade" },
+      { "name": "ig-fac-imaging-storage-toolbox" },
+      { "name": "IGFacade", "aliases": ["IG Facade"], "extensions": [".csproj", ".config", ".vb", ".cs"] },
+      { "name": "IGToolbox", "aliases": ["IG Toolbox"], "extensions": [".csproj", ".config", ".vb", ".cs"] },
+
+      // Found in AddDocument.csv
+      { "name": "AHIT_ERMS_IGFacade_FFFN" },              // path
+      { "name": "it-fac-erms-facades" },                  // repository
+      { "name": "AddDocument" },                          // method that writes a document: use it to find call sites
+
+      // IG components. AHIG_Facade is the component name in the application list; IGFacade does not match it (underscore).
+      { "name": "AHIG_Facade" },
+      { "name": "AHIG_StorageToolBox" },
+      { "name": "StorageToolBox" },
+      { "name": "GetDoc" },
+      { "name": "SearchDoc" },
+      { "name": "GetKeywords" },
+      { "name": "LEVENP-VIEP", "aliases": ["LEVENP VIEP"] },
+
+      // Mainframe program names
+      { "name": "BBLCEMAARC00" },
+      { "name": "BBLCPAPARC00" },
+      { "name": "BBLCRIXRIX00" },
+      { "name": "BLEODLVDLV01" },
+      { "name": "BLIECRTCRT00" },
+      { "name": "BLIECRTCRT01" },
+      { "name": "BLIECRTCRT03" },
+      { "name": "BLIEDLVDLV00" },
+      { "name": "BLIEDLVDLV01" },
+      { "name": "BLIEDLVDLV03" },
+      { "name": "BLILU00DLV00" },
+      { "name": "BLILU01DLV00" },
+      { "name": "BLILU02DLV00" },
+      { "name": "BLOFA10DLV00" },
+      { "name": "BLOFAI0DLV00" },
+      { "name": "BLOFH60DLV00" },
+      { "name": "BLOFHA0DLV00" },
+      { "name": "BLOFJA0DLV00" },
+      { "name": "BLOFJI0DLV00" },
+      { "name": "BLOFJN0DLV00" },
+      { "name": "BLOFJS0DLV00" },
+      { "name": "BLOFQ50DLV00" },
+      { "name": "BLOFX70DLV00" },
+      { "name": "BLOFXE0DLV00" },
+      { "name": "BSIGN04DLV00" },
+      { "name": "BSIGN05ARC00" },
+      { "name": "BSTPARCARC00" },
+      { "name": "GLBDCRECRE00" },
+      { "name": "GLBDDLVDLV00" },
+      { "name": "NLBLOCADLV00" },
+      { "name": "NNLTU00DLV00" },
+      { "name": "NNLTUPJDLV00" },
+      { "name": "NNLTUPMDLV00" },
+      { "name": "NPWFJ70DLV00" },
+      { "name": "NTUFJ40DLV00" }
+    ]
+  }
+}

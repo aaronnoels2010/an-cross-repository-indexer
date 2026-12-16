@@ -8,7 +8,7 @@ Each item happened or nearly happened during the build of version 0. Read all of
    change what a parser emits but keep `Version`, unchanged files keep their old results. Increase the number
    before the dot in `CobolParser.Version` / `JclParser.Version` (the part after the dot is the settings hash).
 2. **Settings changed, no `--force`.** Unchanged repos are skipped by head commit. After a change to
-   `depindex.json` parser settings, run `scan --force`; after a change to `sharedRepos` only, run `link`.
+   `depindex.json` parser settings or `keywords`, run `scan --force`; after a change to `sharedRepos` only, run `link`.
 3. **COBOL test lines longer than 72 columns.** Fixed format cuts columns 73–80. A test with a long line fails
    in a confusing way (`PA` instead of `PAY.LINES`). Split the line.
 4. **Names in lower case.** Node ids are case-sensitive in the graph. Upper-case every mainframe name in a parser.
